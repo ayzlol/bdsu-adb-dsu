@@ -1406,7 +1406,7 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
             }
         }
     }
-    val removableDownloadDir = remember { context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS).firstOrNull { Environment.isExternalStorageRemovable(it) } }
+    val removableDownloadDir = remember { context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS).filterNotNull().firstOrNull { Environment.isExternalStorageRemovable(it) } }
     val sdCardAvailable = removableDownloadDir != null
     val sdCardFreeGb = remember(removableDownloadDir) { removableDownloadDir?.let { runCatching { StatFs(it.path).availableBytes / 1073741824f }.getOrNull() } }
     var useSdCard by remember { mutableStateOf(false) }
@@ -2554,7 +2554,7 @@ private suspend fun installFromStream(context: Context, source: java.io.InputStr
     // Staged files stay until app re-launch or reboot; DSU install uses them as the
     // source while VerificationActivity copies the image into a fresh system slot.
     try {
-        val removable = context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS).firstOrNull { Environment.isExternalStorageRemovable(it) }
+        val removable = context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS).filterNotNull().firstOrNull { Environment.isExternalStorageRemovable(it) }
         val internalDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: return@withContext "No writable internal staging storage is available"
         val preferredDir = if (useSdCard && removable != null) removable else internalDir

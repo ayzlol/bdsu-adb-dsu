@@ -1,0 +1,27 @@
+bDSU helps you set up Android Dynamic System Updates (DSU) without flashing your device. Use it to try a custom ROM, a GSI, or your own build, then reboot back to your stock system. DSU runs the image in a separate system slot, so your current installation stays untouched.
+
+An unlocked bootloader is required.
+
+Features
+* Browse a catalog of 29 SHA-256 verified GSI builds from 11 ROM families, including AOSP, LineageOS, PixelOS, crDroid, Evolution X, YAAP, DerpFest, VoltageOS, Clover, ArrowOS, and Halcyon.
+* Download a ROM in the app, or select a local .img, .img.xz, or .img.gz file.
+* Choose where downloads are stored with the system folder picker.
+* Verify downloads and local images against their SHA-256 before installation.
+* Allocate persistent userdata for a DSU, or use a temporary install.
+* Follow every stage with real-time progress: download, SHA-256, decompression, gzip packaging, copying, and launch, with speed and ETA.
+* Keep long installs alive with a foreground service, an ongoing notification, and a Cancel action.
+* Install to a fresh DSU slot for each attempt, with partial-file cleanup and a DSU launch fallback.
+* Use Material You dynamic color and a dark or light theme.
+* Get a quiet update notice when a new bDSU release is published.
+
+Shizuku
+bDSU uses Shizuku for privileged shell access. Install and start Shizuku, then grant bDSU permission. Without Shizuku, bDSU cannot prepare or launch a DSU.
+
+Notes
+bDSU is a hobby project. AI was used as a development aid, and the app is tested on real devices. DSU is safer than flashing, but you use it at your own risk. The author assumes no responsibility for damage or data loss.
+
+Credits
+Shizuku by RikkaW. Thanks to unfayd for code help and testing.
+
+License
+bDSU is free software under the GNU General Public License, version 3 or later. The source code is available on GitHub: https://github.com/ayzlol/bdsu-adb-dsu

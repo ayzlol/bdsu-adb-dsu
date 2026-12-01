@@ -1,0 +1,5 @@
+* New XZ memory handling and a process-wide install engine that survives rotation.
+* Real-time progress for download, hashing, decompression, gzip, copy and launch, with speed and ETA.
+* Large images are always allowed, with a 64 GB safety limit.
+* Quieter GitHub update check, one progress card, smaller APK, new adaptive icon.
+* Fresh DSU slot per install, safer default userdata, partial-file cleanup, bDSU-tagged names, and name-based SHA-256 verification.
