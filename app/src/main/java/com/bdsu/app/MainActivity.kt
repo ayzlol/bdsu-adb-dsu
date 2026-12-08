@@ -317,6 +317,20 @@ private data class DeviceProfile(
     val dsuLoaded: Boolean
 )
 
+/** Build-only profile for the first frame. No `getprop` process, no disk probe. */
+private fun defaultDeviceProfile() = DeviceProfile(
+    model = "${Build.BRAND} ${Build.MODEL}",
+    android = Build.VERSION.SDK_INT,
+    abi = Build.SUPPORTED_ABIS.firstOrNull()?.lowercase(Locale.US) ?: "unknown",
+    treble = false,
+    ab = false,
+    freeGb = 0f,
+    flashLocked = null,
+    verifiedBootState = "",
+    bootloaderLabel = "Checking…",
+    dsuLoaded = false
+)
+
 private fun detectDevice(): DeviceProfile {
     // One crash in this probe used to take the whole screen down before the
     // first frame; every reading now degrades to a safe default independently.
@@ -374,8 +388,17 @@ private fun readSystemProperty(name: String): String? = systemProperties[name]?.
 
 private enum class ShizukuStatus { NOT_INSTALLED, NOT_RUNNING, PERMISSION_DENIED, READY }
 
+/** Which privileged identity the shell scripts run as. Root is purely optional:
+ *  when it is unavailable the app keeps behaving exactly like the Shizuku-only
+ *  releases, with no extra prompt and no changed error path. */
+private enum class ShellMode { SHIZUKU, ROOT }
+
 private object Shell {
     private const val MAX_OUTPUT_BYTES = SHELL_MAX_OUTPUT_BYTES
+    const val PREF_USE_ROOT = "use_root"
+    // A `su` dialog may sit on screen; 3 s is long enough for a healthy manager
+    // and short enough that a missing/denied root never stalls an install.
+    private const val ROOT_PROBE_TIMEOUT_MS = 3000L
 
     // Shizuku 13.1.5 exposes no public shell entry point: newProcess(String[],
     // String[], String) is private and there is no getShellProvider() at all
@@ -391,6 +414,96 @@ private object Shell {
         ).apply { isAccessible = true }
     }
 
+    /** Starts one `sh -c <script>` as the privileged identity. The script already
+     *  begins with `exec 2>&1;` so callers never have to merge stderr twice. */
+    private interface Backend {
+        fun start(script: String): Process
+    }
+
+    private object ShizukuBackend : Backend {
+        override fun start(script: String): Process =
+            newProcessMethod.invoke(null, arrayOf("sh", "-c", script), null, null) as Process
+    }
+
+    /** Generic `su -c` contract, which Magisk, KernelSU and APatch all expose.
+     *  Deliberately no manager-specific flags (e.g. --mount-master): bDSU only
+     *  needs a uid-0 shell, not a modified mount namespace. */
+    private object RootBackend : Backend {
+        override fun start(script: String): Process =
+            ProcessBuilder("su", "-c", script).start()
+    }
+
+    // Null until a probe has run. Until the user enables root (or starts an
+    // install with the switch on) the app never invokes `su`, so nobody gets a
+    // surprise root dialog just from opening bDSU.
+    @Volatile private var mode: ShellMode? = null
+    // One probe per process: nested install calls then never re-prompt. The
+    // Settings switch can always trigger a fresh probe by turning root back on.
+    @Volatile private var probed = false
+
+    fun isRootActive(): Boolean = mode == ShellMode.ROOT
+
+    fun setMode(newMode: ShellMode) { mode = newMode }
+
+    private fun backend(): Backend = if (mode == ShellMode.ROOT) RootBackend else ShizukuBackend
+
+    fun rootEnabled(context: Context): Boolean =
+        context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+            .getBoolean(PREF_USE_ROOT, true)
+
+    /** Probe the generic `su` contract off the main thread. Returns true only for
+     *  a real uid-0 shell that exits cleanly. */
+    suspend fun probeRoot(timeoutMs: Long = ROOT_PROBE_TIMEOUT_MS): Boolean = withContext(Dispatchers.IO) {
+        probed = true
+        val process = try {
+            ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start()
+        } catch (e: Exception) {
+            Log.w("bDSU", "Root probe could not start su", e)
+            return@withContext false
+        }
+        val watchdog = Thread {
+            try {
+                Thread.sleep(timeoutMs)
+                if (process.isAlive) process.destroyForcibly()
+            } catch (_: InterruptedException) { /* finished already */ }
+        }.apply { isDaemon = true; start() }
+        try {
+            val output = readStreamLimited(process.inputStream, "su")
+            val finished = process.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return@withContext false
+            }
+            output.contains("uid=0") && process.exitValue() == 0
+        } catch (e: Exception) {
+            Log.w("bDSU", "Root probe failed", e)
+            false
+        } finally {
+            watchdog.interrupt()
+        }
+    }
+
+    /** Pick the backend for an install attempt, then report whether either route
+     *  is usable. Called only from install/settings actions (never startup).
+     *  Shizuku wins without probing when it is already ready, so a device with a
+     *  working Shizuku setup never gets a surprise root dialog mid-install. Root
+     *  is probed only when Shizuku is unavailable (or already chosen). */
+    suspend fun ensureReady(context: Context): Boolean {
+        if (mode == ShellMode.ROOT) return true
+        val shizukuReady = status(context) == ShizukuStatus.READY
+        if (rootEnabled(context) && !shizukuReady) {
+            if (!probed && probeRoot()) {
+                setMode(ShellMode.ROOT)
+                return true
+            }
+            // A failed (or already answered) probe leaves Shizuku in charge.
+            if (mode == null) setMode(ShellMode.SHIZUKU)
+        } else if (mode == null) {
+            setMode(ShellMode.SHIZUKU)
+        }
+        return shizukuReady || status(context) == ShizukuStatus.READY
+    }
+
     fun status(context: Context? = null): ShizukuStatus = try {
         when {
             !Shizuku.pingBinder() ->
@@ -401,7 +514,9 @@ private object Shell {
         }
     } catch (_: Exception) { ShizukuStatus.NOT_RUNNING }
 
-    fun ready(): Boolean = status() == ShizukuStatus.READY
+    /** True when the chosen backend can run now: an active root shell, or a
+     *  Shizuku binder with permission granted. */
+    fun ready(): Boolean = mode == ShellMode.ROOT || status() == ShizukuStatus.READY
 
     private fun isShizukuInstalled(context: Context): Boolean = runCatching {
         context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0)
@@ -441,8 +556,7 @@ private object Shell {
             // Merge stderr into stdout inside the child: `readStreamLimited` drains
             // stdout first, which can deadlock if stderr fills the ~64 KB pipe buffer.
             val script = "exec 2>&1; $command"
-            val cmdArgs: Array<String> = arrayOf("sh", "-c", script)
-            process = newProcessMethod.invoke(null, cmdArgs, null, null) as Process
+            process = backend().start(script)
 
             val activeProcess = process
             val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -500,12 +614,7 @@ private object Shell {
     ): Boolean {
         val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
         val process = try {
-            newProcessMethod.invoke(
-                null,
-                arrayOf("sh", "-c", "exec 2>&1; cat > ${quote(destPath)} && chmod 644 ${quote(destPath)}"),
-                null,
-                null
-            ) as Process
+            backend().start("exec 2>&1; cat > ${quote(destPath)} && chmod 644 ${quote(destPath)}")
         } catch (e: Exception) {
             Log.e("bDSU", "Could not start shell copy", e)
             return false
@@ -588,12 +697,7 @@ private object Shell {
     fun openSink(destPath: String): Sink? {
         val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
         val process = try {
-            newProcessMethod.invoke(
-                null,
-                arrayOf("sh", "-c", "exec 2>&1; cat > ${quote(destPath)} && chmod 644 ${quote(destPath)}"),
-                null,
-                null
-            ) as Process
+            backend().start("exec 2>&1; cat > ${quote(destPath)} && chmod 644 ${quote(destPath)}")
         } catch (e: Exception) {
             Log.e("bDSU", "Could not start shell sink", e)
             return null
@@ -633,6 +737,7 @@ private object BdsuCancellation {
 private object BdsuNotifier {
     private var lastPercent = -1
     private var lastMessage = ""
+    private var lastUpdateAt = 0L
 
     private fun enabled(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -683,6 +788,7 @@ private object BdsuNotifier {
     fun reset(context: Context) {
         lastPercent = -1
         lastMessage = ""
+        lastUpdateAt = 0L
         runCatching { NotificationManagerCompat.from(context).cancel(DSU_NOTIFICATION_ID) }
     }
 
@@ -702,7 +808,15 @@ private object BdsuNotifier {
         runCatching {
             val indeterminate = percent < 0
             val bounded = if (indeterminate) -1 else percent.coerceIn(0, 100)
-            if (!force && bounded == lastPercent && message == lastMessage) return
+            // The message carries a live speed/ETA string, so it changes on every
+            // callback (~1.7x/s). Rate-limit progress posts to one per second;
+            // phase changes, finals (force) and finished() stay immediate.
+            val now = SystemClock.elapsedRealtime()
+            if (!force) {
+                if (bounded == lastPercent && message == lastMessage) return
+                if (now - lastUpdateAt < 1000L) return
+            }
+            lastUpdateAt = now
             lastPercent = bounded
             lastMessage = message
             if (!enabled(context)) return
@@ -1050,15 +1164,21 @@ class MainActivity : ComponentActivity() {
     // permission in Shizuku left the app stuck on "Not connected".
     val shizukuReadyState = mutableStateOf(false)
     val shizukuStatusTextState = mutableStateOf("")
+    val rootActiveState = mutableStateOf(false)
 
     fun refreshShizukuStatus() {
+        val rootActive = Shell.isRootActive()
+        rootActiveState.value = rootActive
         val st = Shell.status(this)
-        shizukuReadyState.value = st == ShizukuStatus.READY
-        shizukuStatusTextState.value = when (st) {
-            ShizukuStatus.NOT_INSTALLED -> "Shizuku not installed"
-            ShizukuStatus.NOT_RUNNING -> "Shizuku not running. Open Shizuku first."
-            ShizukuStatus.PERMISSION_DENIED -> "Shizuku connected but permission denied"
-            ShizukuStatus.READY -> "Connected and permission granted"
+        // Either backend is enough to install: an active root shell, or a
+        // Shizuku binder with permission granted.
+        shizukuReadyState.value = rootActive || st == ShizukuStatus.READY
+        shizukuStatusTextState.value = when {
+            rootActive -> "Root connected • Shizuku not needed"
+            st == ShizukuStatus.NOT_INSTALLED -> "Shizuku not installed"
+            st == ShizukuStatus.NOT_RUNNING -> "Shizuku not running. Open Shizuku first."
+            st == ShizukuStatus.PERMISSION_DENIED -> "Shizuku connected but permission denied"
+            else -> "Connected and permission granted"
         }
     }
 
@@ -1272,10 +1392,22 @@ private fun ShimmeringProgressBar(
 @Composable
 private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (Boolean) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val profile = remember { detectDevice() }
+    // getprop is a blocking process spawn. The first frame uses a Build-only
+    // profile and the full probe runs on Dispatchers.IO, so the screen paints
+    // immediately instead of stalling the UI thread.
+    var profile by remember { mutableStateOf(defaultDeviceProfile()) }
+    LaunchedEffect(Unit) {
+        profile = withContext(Dispatchers.IO) { detectDevice() }
+    }
     val activity = context as? MainActivity
     val shizukuReady = activity?.shizukuReadyState?.value == true
     val shizukuStatusText = activity?.shizukuStatusTextState?.value ?: ""
+    val rootActive = activity?.rootActiveState?.value == true
+    LaunchedEffect(Unit) {
+        // App-external Downloads is invisible to the old sweepers; drop raw
+        // staging images left behind by earlier installs (never the gz/xz files).
+        cleanupStaleStagedImages(context)
+    }
     LaunchedEffect(Unit) {
         // Safety net: listeners already push updates, this only catches a
         // binder dying silently while the screen is open.
@@ -1418,6 +1550,24 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
     var showLicenseDialog by remember { mutableStateOf(false) }
     var downloadConfirmRom by remember { mutableStateOf<RomOption?>(null) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    // About row easter egg: four consecutive taps, each within 1.5 s.
+    var aboutTapCount by remember { mutableStateOf(0) }
+    var lastAboutTapAt by remember { mutableStateOf(0L) }
+    // Root is optional and never prompted at startup: the probe runs only when
+    // the user turns this switch on or an install starts with it already on.
+    var useRoot by remember { mutableStateOf(prefs.getBoolean(Shell.PREF_USE_ROOT, true)) }
+    var rootStatusLine by remember { mutableStateOf(if (Shell.isRootActive()) "Root detected (Magisk/KernelSU/APatch)" else "Checked when enabled or before an install") }
+    var rootBusy by remember { mutableStateOf(false) }
+    // Raw .img files left in app-external Downloads; listed on the IO thread.
+    var stagedFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    val settingsScope = rememberCoroutineScope()
+    val refreshStaged: () -> Unit = {
+        settingsScope.launch {
+            // Only files older than 6 h: a just-staged image may still be read by
+            // the system DSU installer after the user confirms its dialog.
+            stagedFiles = withContext(Dispatchers.IO) { stagedImageFiles(context, 6L * 60L * 60L * 1000L) }
+        }
+    }
     var showWarningDialog by remember { mutableStateOf(false) }
     var warningTitle by remember { mutableStateOf("Warning") }
     var warningMessage by remember { mutableStateOf("") }
@@ -1431,8 +1581,8 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
             else "idle"
         }
     }
-    // Easter egg: five quick taps on the hero card flick the cat on screen, and it
-    // fades away over 4 seconds while the rest of the app keeps running.
+    // Easter egg: four taps on the About/version row in Settings show the cat
+    // for ~5 seconds while the rest of the app keeps running.
     var easterEggVisible by remember { mutableStateOf(false) }
     val manager = remember { context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager }
 
@@ -1839,7 +1989,20 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
     }
 
     if (showSettingsDialog) AlertDialog(onDismissRequest = { showSettingsDialog = false }, title = { Text("Settings", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth()
+            .clickable {
+                // Hidden easter egg: four taps on the About/version row in a row.
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastAboutTapAt > 1500L) aboutTapCount = 0
+                lastAboutTapAt = now
+                aboutTapCount++
+                if (aboutTapCount >= 4) {
+                    aboutTapCount = 0
+                    showSettingsDialog = false
+                    easterEggVisible = true
+                }
+            },
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("bDSU version", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Text(
@@ -1853,6 +2016,58 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                 TextButton(onClick = { openUrl(context, updateInfo!!.url) }) {
                     Text("Open", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Use root when available", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(rootStatusLine, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            Switch(checked = useRoot, enabled = !rootBusy, onCheckedChange = { want ->
+                useRoot = want
+                prefs.edit().putBoolean(Shell.PREF_USE_ROOT, want).apply()
+                if (!want) {
+                    // Drop back to Shizuku immediately; no process is touched.
+                    Shell.setMode(ShellMode.SHIZUKU)
+                    rootStatusLine = "Off • Shizuku will be used"
+                    activity?.refreshShizukuStatus()
+                } else {
+                    rootBusy = true
+                    rootStatusLine = "Checking for root…"
+                    settingsScope.launch {
+                        val ok = try {
+                            Shell.probeRoot()
+                        } finally {
+                            rootBusy = false
+                        }
+                        Shell.setMode(if (ok) ShellMode.ROOT else ShellMode.SHIZUKU)
+                        rootStatusLine = if (ok) "Root detected (Magisk/KernelSU/APatch)" else "Root not available — Shizuku will be used"
+                        activity?.refreshShizukuStatus()
+                    }
+                }
+            })
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Clear staged images", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    if (stagedFiles.isEmpty()) "No staged .img files older than 6 h"
+                    else "${stagedFiles.size} file(s) • ${formatBytes(stagedFiles.sumOf { it.length() })} • older than 6 h",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
+            }
+            TextButton(
+                enabled = stagedFiles.isNotEmpty() && !installing,
+                onClick = {
+                    settingsScope.launch {
+                        withContext(Dispatchers.IO) { stagedFiles.forEach { file -> runCatching { file.delete() } } }
+                        refreshStaged()
+                        status = "Staged images cleared"
+                    }
+                }
+            ) {
+                Text("Clear", color = if (stagedFiles.isNotEmpty() && !installing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1945,15 +2160,40 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
     // Extracted from the old inline Button handler. Keeping the whole pipeline in
     // one try/finally means a thrown exception can never leave the UI stuck in
     // "Preparing DSU..." and every result is mirrored to a notification.
-    val startInstall: () -> Unit = {
+    fun startInstall(readyOverride: Boolean = false) {
         val romForInstall = selected
         val local = localUri
         val downloadId = finishedId
         when {
             installing -> Unit
-            !shizukuReady -> {
-                warningTitle = "Shizuku Required"
-                warningMessage = "Connect Shizuku before installing"
+            // Root may be available but not probed yet. Probe once off the UI
+            // thread and continue the same tap, otherwise a root-only device is
+            // blocked by the Shizuku gate before `su` is ever tried.
+            !readyOverride && !shizukuReady && !Shell.isRootActive() && Shell.rootEnabled(context) -> {
+                if (rootBusy) return
+                rootBusy = true
+                status = "Checking for root…"
+                settingsScope.launch {
+                    val ok = try {
+                        Shell.probeRoot()
+                    } finally {
+                        // Rotation/cancellation must never wedge the toggle.
+                        rootBusy = false
+                    }
+                    Shell.setMode(if (ok) ShellMode.ROOT else ShellMode.SHIZUKU)
+                    activity?.refreshShizukuStatus()
+                    if (ok) {
+                        startInstall(readyOverride = true)
+                    } else {
+                        warningTitle = "Root or Shizuku Required"
+                        warningMessage = "Root was not available. Connect Shizuku, or grant root access and try again."
+                        showWarningDialog = true
+                    }
+                }
+            }
+            !readyOverride && !shizukuReady && !Shell.isRootActive() -> {
+                warningTitle = "Root or Shizuku Required"
+                warningMessage = "Connect Shizuku or enable root before installing"
                 showWarningDialog = true
             }
             local == null && (downloadId == null || romForInstall == null) -> {
@@ -2010,20 +2250,24 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
             modifier = Modifier.padding(start = 12.dp).size(30.dp)
         )
     }, title = { Text("bdsu(adb-dsu)", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 22.sp) }, actions = {
-        IconButton(onClick = { showSettingsDialog = true }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
+        IconButton(onClick = { refreshStaged(); showSettingsDialog = true }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
         IconButton(onClick = { showLicenseDialog = true }) { Icon(Icons.Filled.Info, "License and disclaimer", tint = MaterialTheme.colorScheme.onSurface) }
     }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)) }, containerColor = MaterialTheme.colorScheme.background) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Text("Shizuku connection", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                Text(if (rootActive) "Root connection" else "Root or Shizuku connection", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text(shizukuStatusText.ifBlank { if (shizukuReady) "Connected and permission granted" else "Not connected" }, color = if (shizukuReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error, fontSize = 13.sp)
-                Button(onClick = {
-                    try {
-                        if (!Shizuku.pingBinder()) context.startActivity(context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") ?: Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=moe.shizuku.privileged.api")))
-                        else if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) { Shizuku.requestPermission(1001); status = "Permission requested in Shizuku - approve it, then the status updates automatically" }
-                        else activity?.refreshShizukuStatus()
-                    } catch (_: Exception) { status = "Open Shizuku and enable Wireless debugging first" }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (shizukuReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)) { Text("Connect Shizuku", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
+                if (rootActive) {
+                    Text("Installs run through the su shell. Shizuku is not needed.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                } else {
+                    Button(onClick = {
+                        try {
+                            if (!Shizuku.pingBinder()) context.startActivity(context.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api") ?: Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=moe.shizuku.privileged.api")))
+                            else if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) { Shizuku.requestPermission(1001); status = "Permission requested in Shizuku - approve it, then the status updates automatically" }
+                            else activity?.refreshShizukuStatus()
+                        } catch (_: Exception) { status = "Open Shizuku and enable Wireless debugging first" }
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (shizukuReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)) { Text("Connect Shizuku", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
+                }
             } } }
             item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Custom/AOSP ROM downloader", color = MaterialTheme.colorScheme.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -2050,7 +2294,7 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
             item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Debug device", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text("${profile.model} • Android API ${profile.android} • ${profile.abi}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Text("Bootloader: ${profile.bootloaderLabel}" + if (profile.flashLocked != null) " • flash.locked=${if (profile.flashLocked) 1 else 0}" else "", color = if (profile.flashLocked == false || profile.verifiedBootState == "orange" || profile.verifiedBootState == "yellow") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("Bootloader: ${profile.bootloaderLabel}" + if (profile.flashLocked != null) " • flash.locked=${if (profile.flashLocked == true) 1 else 0}" else "", color = if (profile.flashLocked == false || profile.verifiedBootState == "orange" || profile.verifiedBootState == "yellow") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Text(if (profile.dsuLoaded) "Currently running a GSI (DSU) image" else "Currently running the stock OS (DSU not loaded)", color = if (profile.dsuLoaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             } } }
             item {
@@ -2297,7 +2541,7 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                         status = "Download cancelled and partial file removed"
                         debugDetails = "Debug: DownloadManager request cancelled"
                     }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text("Cancel download", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
-                    if ((finishedId != null || localUri != null) && activeId == null && !installing) Button(onClick = startInstall, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text("Install into DSU") }
+                    if ((finishedId != null || localUri != null) && activeId == null && !installing) Button(onClick = { startInstall() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text("Install into DSU") }
                     if (installing) Button(onClick = {
                         BdsuCancellation.cancelInstall()
                         status = "Cancelling installation…"
@@ -2331,8 +2575,10 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                                 appendLine("--- Memory ---")
                                 appendLine("Used: ${usedMem}MB / ${maxMem}MB")
                                 appendLine("Free: ${freeMem}MB")
-                                appendLine("--- Shizuku ---")
-                                appendLine("Status: ${Shell.status(context)}")
+                                appendLine("--- Privilege ---")
+                                appendLine("Backend: ${if (Shell.isRootActive()) "root (su)" else "Shizuku"}")
+                                appendLine("Root switch: ${if (Shell.rootEnabled(context)) "on" else "off"}")
+                                appendLine("Shizuku status: ${Shell.status(context)}")
                                 appendLine("Binder alive: ${runCatching { Shizuku.pingBinder() }.getOrDefault(false)}")
                                 appendLine("Permission: ${runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)}")
                                 appendLine("--- Storage ---")
@@ -2347,7 +2593,7 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                                 if (!profile.treble) appendLine("[WARN] Device may not support Treble GSI")
                                 if (!profile.ab) appendLine("[WARN] Device may not have A/B partitions")
                                 if (profile.freeGb < 5f) appendLine("[WARN] Low internal storage (${String.format(Locale.US, "%.1f", profile.freeGb)} GB)")
-                                if (Shell.status(context) != ShizukuStatus.READY) appendLine("[WARN] Shizuku not ready - DSU install will fail")
+                                if (!Shell.ready()) appendLine("[WARN] No active root shell and Shizuku not ready - DSU install will fail")
                                 if (usedMem > maxMem * 0.8) appendLine("[WARN] High memory usage - may cause OOM")
                                 if (Build.VERSION.SDK_INT < 30) appendLine("[WARN] Android < 11 may have limited DSU support")
                                 val issues = listOf(
@@ -2367,11 +2613,11 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
     }
 
     if (easterEggVisible) {
-        // 5 quick taps on the hero card → the GNU cat appears mid-screen and fades
-        // out over 4 seconds. Tap anywhere to dismiss it early.
+        // Four taps on the About/version row → the GNU cat appears mid-screen
+        // and fades out over 5 seconds. Tap anywhere to dismiss it early.
         val fade = remember { Animatable(1f) }
         LaunchedEffect(Unit) {
-            fade.animateTo(0f, tween(durationMillis = 4000))
+            fade.animateTo(0f, tween(durationMillis = 5000))
             easterEggVisible = false
         }
         Box(Modifier.fillMaxSize().clickable { easterEggVisible = false }, contentAlignment = Alignment.Center) {
@@ -2392,7 +2638,7 @@ private suspend fun installDsu(context: Context, manager: DownloadManager, id: L
     // Defense in depth: re-verify immediately before handing the image to the DSU
     // service, so a file edited or truncated after the download still gets caught.
     if (!rom.hasSha256) return@withContext "Catalog entry for ${rom.family} ${rom.version} has no valid SHA-256; refusing to install"
-    if (!Shell.ready()) return@withContext "Shizuku permission is required before DSU installation"
+    if (!Shell.ensureReady(context)) return@withContext "Root or Shizuku is required before DSU installation"
     val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
         ?: return@withContext "No writable internal staging storage is available"
     val downloaded = File(downloadsDir, downloadFileName(rom))
@@ -2462,7 +2708,7 @@ private suspend fun installDsu(context: Context, manager: DownloadManager, id: L
 private suspend fun installLocalDsu(context: Context, uri: Uri, imageName: String, userdataBytes: Long, useSdCard: Boolean, onProgress: (Int, String) -> Unit): String = withContext(Dispatchers.IO) {
     val safeName = imageName.ifBlank { "local.img" }
     if (!isSupportedLocalRomName(safeName)) return@withContext "Unsupported local ROM file. Choose an .img, .img.xz or .img.gz file."
-    if (!Shell.ready()) return@withContext "Shizuku permission is required before DSU installation"
+    if (!Shell.ensureReady(context)) return@withContext "Root or Shizuku is required before DSU installation"
 
     val localSize = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
     val matched = catalogMatchForName(safeName)
@@ -2495,7 +2741,8 @@ private suspend fun installLocalDsu(context: Context, uri: Uri, imageName: Strin
     }
     val input = context.contentResolver.openInputStream(uri) ?: return@withContext "Cannot open the selected local ROM"
     // The gzip tail is read once and reused by both the fast path and the generic
-    // pipeline; it is exact below 4 GiB and -1 (unknown/wrapped) above.
+    // pipeline. ISIZE is exact below 4 GiB; above that it wraps mod 2^32, so it is
+    // not a hard upper bound and a wrapped value must not be trusted as the size.
     val gzipRawSize = if (safeName.endsWith(".gz", ignoreCase = true)) {
         readGzipTrailerUncompressedSize(context, uri)
     } else -1L
@@ -2504,12 +2751,17 @@ private suspend fun installLocalDsu(context: Context, uri: Uri, imageName: Strin
     // gzip tail (ISIZE). Falls back to the generic pipeline if anything is off.
     if (safeName.endsWith(".img.gz", ignoreCase = true)) {
         val rawSize = gzipRawSize
-        // The gzip trailer only stores the size modulo 4 GiB. Treat the fast path
-        // as usable only when the reported raw size is plausible (not smaller than
-        // the compressed file) and fits the current cap; otherwise the generic
-        // pipeline decompresses and counts the real bytes.
-        val plausible = rawSize > 0L && (localSize <= 0L || rawSize >= localSize)
-        val withinLimit = plausible && rawSize in 1L..maxImageBytes()
+        // ISIZE only stores the size modulo 4 GiB, so the fast path is taken only
+        // when the value is credible: non-zero, below 4 GiB, not smaller than the
+        // compressed file and inside the 64 GB cap. Everything else goes through
+        // the generic pipeline, which counts the real decompressed bytes. A
+        // >4 GiB payload whose wrapped remainder still looks credible cannot be
+        // detected from the trailer alone; the DSU installer validates
+        // KEY_SYSTEM_SIZE and rejects the mismatch (fail-closed). This path does
+        // not claim to enforce the 64 GB decompression guard.
+        val plausible = rawSize > 0L && rawSize < GZIP_ISIZE_MODULUS &&
+            (localSize <= 0L || rawSize >= localSize)
+        val withinLimit = plausible && rawSize <= maxImageBytes()
         if (rawSize >= 400L * 1024 * 1024 && withinLimit) {
             val userdataArg = dsuUserdataArg(userdataBytes)
             val launched = runCatching {
@@ -2550,7 +2802,7 @@ private suspend fun installLocalDsu(context: Context, uri: Uri, imageName: Strin
 
 private suspend fun installFromStream(context: Context, source: java.io.InputStream, imageName: String, sourceSizeBytes: Long, userdataBytes: Long, useSdCard: Boolean, onProgress: (Int, String) -> Unit, expectedRawBytes: Long = -1L): String = withContext(Dispatchers.IO) {
     if (!isSupportedLocalRomName(imageName)) return@withContext "Unsupported image format. Only .img, .img.xz and .img.gz are supported."
-    if (!Shell.ready()) return@withContext "Shizuku permission is required before DSU installation"
+    if (!Shell.ensureReady(context)) return@withContext "Root or Shizuku is required before DSU installation"
     // Staged files stay until app re-launch or reboot; DSU install uses them as the
     // source while VerificationActivity copies the image into a fresh system slot.
     try {
@@ -2587,7 +2839,12 @@ private suspend fun installFromStream(context: Context, source: java.io.InputStr
         if (rawSize <= 0L) return@withContext "The selected image is empty"
         val userdataArg = dsuUserdataArg(userdataBytes)
         val firstResult = launchDsuFromStaging(prepared, stagedName, rawSize, userdataArg, onProgress)
-        if (firstResult.first) return@withContext "DSU installer started"
+        if (firstResult.first) {
+            // Sweep only old leftovers; `prepared` is fresh and must stay until
+            // VerificationActivity has copied it into the DSU slot.
+            cleanupStaleStagedImages(context, keep = prepared)
+            return@withContext "DSU installer started"
+        }
 
         val shouldFallback = useSdCard && removable != null && isStorageAccessFailure(firstResult.second)
         if (shouldFallback) {
@@ -2601,6 +2858,7 @@ private suspend fun installFromStream(context: Context, source: java.io.InputStr
                     val buf = ByteArray(1024 * 1024)
                     var copied = 0L
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val r = input.read(buf)
                         if (r < 0) break
                         if (r > 0) {
@@ -2617,7 +2875,10 @@ private suspend fun installFromStream(context: Context, source: java.io.InputStr
             }
             deleteOnRebootStagedFile(fallbackImage)
             val fallbackResult = launchDsuFromStaging(fallbackImage, stagedName, rawSize, userdataArg, onProgress)
-            if (fallbackResult.first) return@withContext "DSU installer started using internal staging (SD card unavailable)"
+            if (fallbackResult.first) {
+                cleanupStaleStagedImages(context, keep = fallbackImage)
+                return@withContext "DSU installer started using internal staging (SD card unavailable)"
+            }
             return@withContext "DSU launch failed after SD and internal staging attempts: ${fallbackResult.second}"
         }
         "DSU launch failed: ${firstResult.second}"
@@ -2627,11 +2888,13 @@ private suspend fun installFromStream(context: Context, source: java.io.InputStr
 
 // Absolute ceiling: protects the device from a corrupt/hostile stream claiming an impossible decompressed size.
 private const val ABSOLUTE_MAX_DECOMPRESSED_SIZE = 64L * 1024 * 1024 * 1024
+// gzip ISIZE is a 32-bit field: sizes at or above this wrap around.
+private const val GZIP_ISIZE_MODULUS = 4L * 1024 * 1024 * 1024
 /**
- * Maximum memory for xz-java in KiB. 96 KiB headroom over the largest
- * catalog dictionary (64 MiB) leaves room on a 256 MiB heap without
- * needing `android:largeHeap`.  The value is used as `XZ_MAX_MEMORY_KIB * 1024`
- * when passed to `XZInputStream`.
+ * Maximum memory for xz-java in KiB (98304 KiB = 96 MiB). The largest catalog
+ * dictionary is 64 MiB, so this leaves 32 MiB of headroom for the decoder's
+ * own buffers on a 256 MiB heap without needing `android:largeHeap`. The value
+ * is used as `XZ_MAX_MEMORY_KIB * 1024` when passed to `XZInputStream`.
  */
 private const val XZ_MAX_MEMORY_KIB = 96 * 1024
 
@@ -2728,9 +2991,39 @@ private suspend fun prepareImageFile(source: java.io.InputStream, imageName: Str
 // after VerificationActivity, so deleting early breaks the copy into the DSU slot.
 private fun deleteOnRebootStagedFile(file: File) = runCatching {
     // The staged payload must survive until the user confirms in the system DSU
-    // dialog and the device reboots into it, so nothing is deleted here. Stale
-    // files are swept by age (cleanupStaleTmpGz / cleanupStalePublicGz).
+    // dialog and the device boots into it. Nothing is deleted here; stale copies
+    // are swept by age on the next launch (cleanupStaleStagedImages). The old
+    // comment pointed at cleanupStaleTmpGz/cleanupStalePublicGz, but neither ever
+    // looked at app-external Downloads, so the raw .img used to stay forever.
     Log.i("bDSU", "Staged for DSU: ${file.absolutePath} (${formatBytes(file.length())})")
+}
+
+/** Raw `.img` files in every app-external Downloads directory (internal and SD
+ *  card), never `.xz`/`.gz`. `getExternalFilesDirs` is required because SD
+ *  staging writes to the removable volume. [minAgeMs] > 0 only returns files at
+ *  least that old, so a freshly staged image that DSU may still be copying is
+ *  never offered for deletion. */
+private fun stagedImageFiles(context: Context, minAgeMs: Long = 0L): List<File> {
+    val cutoff = System.currentTimeMillis() - minAgeMs
+    return context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS)
+        .filterNotNull()
+        .flatMap { dir -> dir.listFiles()?.asList().orEmpty() }
+        .filter { it.isFile && it.name.endsWith(".img", ignoreCase = true) && (minAgeMs <= 0L || it.lastModified() in 1L until cutoff) }
+}
+
+/**
+ * Delete raw staging images older than 7 days from every app-external Downloads
+ * directory (internal and SD card). `keep` is the image a running install may
+ * still hand to the DSU service. The long window leaves a DSU verification
+ * dialog the user has not confirmed yet with its image intact across launches.
+ * Compressed downloads (.img.xz/.img.gz) are never touched.
+ */
+private suspend fun cleanupStaleStagedImages(context: Context, keep: File? = null) = withContext(Dispatchers.IO) {
+    stagedImageFiles(context, 7L * 24L * 60L * 60L * 1000L).forEach { file ->
+        if (file != keep) {
+            runCatching { if (file.delete()) Log.i("bDSU", "Removed stale staged image: ${file.name}") }
+        }
+    }
 }
 
 /** Launch the documented DSU VerificationActivity against an existing .img.gz
@@ -2738,7 +3031,7 @@ private fun deleteOnRebootStagedFile(file: File) = runCatching {
  *  disk for reboot — DSU reads it only after the user confirms in the system dialog. */
 @Suppress("DEPRECATION")
 private suspend fun launchDsuFromGzFile(gzFile: File, rawSize: Long, userdataArg: String, onProgress: (Int, String) -> Unit, dsuSlot: String = newDsuSlot()): Pair<Boolean, String> {
-    if (!Shell.ready()) return false to "Shizuku permission is required before DSU installation"
+    if (!Shell.ready()) return false to "Root or Shizuku is required before DSU installation"
     val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
     val fileUri = "file://${gzFile.absolutePath}"
     // Never reuse the OEM's default "dsu" slot. A failed install can leave an
@@ -2787,10 +3080,10 @@ private suspend fun cleanupStalePublicGz(publicDownload: File) {
 }
 
 /** gzip stores the uncompressed size in the last 4 bytes (ISIZE, little endian,
- *  mod 4 GiB). Values below 4 GiB are exact and are also used to enforce the
- *  user's image-size setting; sizes above 4 GiB wrap around, so the generic
- *  streaming pipeline re-checks the real decompressed byte count. Returns -1 if
- *  the underlying file cannot be sought (e.g. a remote document provider). */
+ *  mod 4 GiB). Values below 4 GiB are exact; sizes at or above 4 GiB wrap and are
+ *  returned as the wrapped remainder (never -1 merely for wrapping), so the
+ *  generic streaming pipeline re-checks the real decompressed byte count.
+ *  Returns -1 only when the file cannot be sought (e.g. a remote provider). */
 private fun readGzipTrailerUncompressedSize(context: Context, uri: Uri): Long = runCatching {
     context.contentResolver.openFileDescriptor(uri, "r")?.use outer@{ pfd ->
         FileInputStream(pfd.fileDescriptor).use { fis ->
@@ -3006,7 +3299,7 @@ private suspend fun stageDownloadAsGz(srcFile: File, expectedRawBytes: Long, onP
  */
 @Suppress("DEPRECATION")
 private suspend fun launchDsuDocumentedFlow(imageFile: File, stagedName: String, rawSize: Long, userdataArg: String, onProgress: (Int, String) -> Unit, dsuSlot: String = newDsuSlot()): Pair<Boolean, String> {
-    if (!Shell.ready()) return false to "Shizuku permission is required before DSU installation"
+    if (!Shell.ready()) return false to "Root or Shizuku is required before DSU installation"
     val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
     val publicDownload = runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }.getOrNull()
         ?: return false to "Public Download directory is unavailable"

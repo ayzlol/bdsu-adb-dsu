@@ -12,10 +12,11 @@ Features
 * Keep long installs alive with a foreground service, an ongoing notification, and a Cancel action.
 * Install to a fresh DSU slot for each attempt, with partial-file cleanup and a DSU launch fallback.
 * Use Material You dynamic color and a dark or light theme.
+* Use Shizuku or optional root: Magisk, KernelSU and APatch are detected through the standard su contract, with automatic fallback to Shizuku.
 * Get a quiet update notice when a new bDSU release is published.
 
-Shizuku
-bDSU uses Shizuku for privileged shell access. Install and start Shizuku, then grant bDSU permission. Without Shizuku, bDSU cannot prepare or launch a DSU.
+Shizuku or root
+bDSU uses Shizuku for privileged shell access. Install and start Shizuku, then grant bDSU permission. If your device already has root (Magisk, KernelSU or APatch), you can enable "Use root when available" instead; bDSU falls back to Shizuku if root is missing or denied. Without either, bDSU cannot prepare or launch a DSU.
 
 Notes
 bDSU is a hobby project. AI was used as a development aid, and the app is tested on real devices. DSU is safer than flashing, but you use it at your own risk. The author assumes no responsibility for damage or data loss.

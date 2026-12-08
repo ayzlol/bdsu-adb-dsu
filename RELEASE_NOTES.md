@@ -1,64 +1,62 @@
-# bDSU 1.4.1 — Release Notes
+# bDSU 1.5.0 — Release Notes
 
-**bDSU** is an Android app that makes installing a GSI ROM through DSU (Dynamic System Updates) simple: pick a ROM from the built-in catalog or a local file, let bDSU verify, package and hand it to the system DSU service, then reboot into it. Shizuku provides the shell access.
+**bDSU** is an Android app that makes installing a GSI ROM through DSU (Dynamic System Updates) simple: pick a ROM from the built-in catalog or a local file, let bDSU verify, package and hand it to the system DSU service, then reboot into it. Shizuku provides the shell access, with optional root as an alternative.
 
 - **App name:** bDSU
 - **Package:** `com.ayzlol.bdsu`
-- **Version:** 1.4.1 (versionCode 122)
+- **Version:** 1.5.0 (versionCode 123)
 - **Min SDK:** 29 (Android 10)
 - **Target SDK:** 34
 - **Website:** [ayzlol.com](https://ayzlol.com)
 - **Source:** [github.com/ayzlol/bdsu-adb-dsu](https://github.com/ayzlol/bdsu-adb-dsu)
 
-This release is **signed with a new release keystore**. The APK in this release is the only build for 1.4.1.
-
 ---
 
-## What's new in 1.4.1
+## What's new in 1.5.0
 
-### Reliability and correctness
+### Optional root support
 
-- **XZ decompression memory limit fixed.** The old value was passed to `XZInputStream` as if it were KiB, so the intended 256 MiB cap actually became an ineffective 256 GiB cap. The limit is now a correct `96 * 1024` KiB (96 MiB) and is applied through a single helper for every `XZInputStream`. `android:largeHeap` is no longer needed and was removed from the manifest.
-- **Install state is owned by a process-wide engine.** `BdsuEngine` (a `SupervisorJob` + `Dispatchers.IO` + `StateFlow<InstallEngineState>`) now owns the install pipeline instead of a Compose `rememberCoroutineScope`. The progress card re-attaches after rotation, a theme change, or returning to the app, and it keeps showing the running or finished operation.
-- **Foreground service hardened.** `BdsuWorkService` runs the install as a `dataSync` foreground service with a `PARTIAL_WAKE_LOCK`. It uses `applicationContext`, and `startForeground`/FGS start failures are no longer silently swallowed.
-- **Shizuku stream robustness.** `Shell.copyToFile`, `Shell.Sink` and `Shell.openSink` now have bounded waits, close/destroy the remote process on cancellation, and clean up partial `/data/local/tmp` payloads when a launch fails.
-- **Update check made quiet and correct.** The GitHub release check uses `ETag`/`If-None-Match`, runs at most once per 12 hours, and only stores the ETag after the response body parses. Version comparison now orders prereleases correctly (`1.4.0` > `1.4.0-beta`). An update is shown as a small Settings row and an optional low-importance notification.
-- **Stale-file cleanup.** `deleteOnRebootStagedFile` no longer calls `File.deleteOnExit()`; stale `/data/local/tmp` and public Download payloads are swept by the existing age-based cleanup.
+- **A generic `su` backend joins Shizuku.** Magisk, KernelSU and APatch are all supported through the standard `su -c` contract, with no manager-specific flags or private APIs. bDSU only needs a uid-0 shell, not a modified mount namespace.
+- **Root is opt-in at the point of use.** The **Use root when available** switch defaults to on, but `su` is never probed at app startup. The probe runs when you enable the switch or tap **Install into DSU**, with a 3-second watchdog. A missing, denied or timed-out root silently falls back to Shizuku.
+- **Shizuku first.** If Shizuku is already connected with permission granted, no root probe happens at all, so a working Shizuku setup never sees a surprise root dialog mid-install. Root is only attempted when Shizuku is unavailable.
+- **Live detection status.** Settings shows "Root detected (Magisk/KernelSU/APatch)", "Root not available — Shizuku will be used", "Off • Shizuku will be used" or "Checking for root…" instead of guessing.
+- **Backend-aware diagnostics.** The debug panel now reports the active backend, the root switch state, the Shizuku status, binder liveness and permission.
 
-### Real-time install and loading information
+### Staged-image cleanup
 
-- **Live progress everywhere.** The progress card and the ongoing notification show the current phase, percentage, bytes done / total, current MB/s, bytes left and an ETA for every stage: download, SHA-256 verification, xz/gzip decompression, native gzip compression, copying and DSU launch.
-- **New detail for `/data/local/tmp` copies.** `copyGzToLocalTmp` now reports the total size, elapsed time and MB/s while it copies the finished package, and the final message includes the measured throughput.
-- **New detail for the SD → internal fallback.** The fallback copy now streams through a 1 MB buffer and reports percentage, bytes and speed instead of doing a silent `copyTo`.
+- **SD-card staging is covered.** Cleanup now scans every app-external Downloads directory returned by `getExternalFilesDirs()`, so images staged on a removable SD card are no longer left behind forever.
+- **7-day automatic window.** Stale raw `.img` files are removed after 7 days (previously 24 hours), so an image used by a DSU verification dialog the user has not confirmed yet survives across launches.
+- **Active install is protected.** The exact image a running install is about to hand to the DSU service is passed as `keep` and is never deleted by the sweep.
+- **Manual clear.** Settings gains a **Clear staged images** row with the file count and total size. It only offers files older than 6 hours and is disabled while an install is running.
 
-### Features and UX
+### Hidden easter egg
 
-- **The 4 GB "Allow images larger than 4 GB" setting was removed.** Large images are always allowed; a 64 GB decompressed-size safety limit remains as the absolute guard against corrupt or hostile streams. Nothing in Settings needs to be toggled for large GSIs anymore.
-- **Single top progress card.** Downloading, DSU packaging and install share one progress card at the top of the screen. The duplicate bottom/top indicators were removed, and the orb/shimmer animations only run while an operation is active.
-- **Better ETA.** `SpeedMeter` uses a sliding window + EMA, so the estimate reflects recent throughput instead of an early spike. Unknown totals show an indeterminate gauge and real extracted bytes instead of a fake percentage.
-- **New launcher icon.** Adaptive icon with `<monochrome>` support and an in-app tinted `ic_android` mark for the GSI catalog drawer.
-- **Collapsible GSI catalog.** One drawer with an Android icon ("29 builds • 11 ROM families"), nested per-family accordions, and every ROM shows its source URL and full SHA-256.
-- **Local ROM row** always has a clear/cancel control, and the userdata picker pops up automatically when a download finishes or a local ROM is selected.
-- **Download survival.** DownloadManager owns the transfer and its wake lock; the app no longer starts a download foreground service, so leaving the Activity cannot leak a service.
+- **Four taps on the version row.** Tap **bDSU version** in Settings four times within 1.5 seconds to show a hidden cat photo overlay. Tap anywhere to dismiss; it also closes after 5 seconds.
 
-### Smaller APK
+### Marketing website
 
-- R8 minification and resource shrinking are enabled for both debug and release builds. The release APK is about **2.1 MB**, down from the previous ~21 MB debug build.
+- **Standalone landing page.** `website/index.html` is a dependency-free page that opens from disk with no build step. It uses the real app screenshots and launcher icon, the ROM-family catalog, safety and requirement sections, and links to GitHub.
 
----
+### Reliability and correctness fixes
 
-## Code changes in this release
+- **Cancellation in the SD → internal copy loop.** The fallback copy now stops cleanly when the coroutine is cancelled instead of running to completion in the background.
+- **gzip ISIZE fast-path guard.** The raw `.gz` size is compared against the 4 GiB modulo-2³² limit before trusting the ISIZE field; above that, bDSU falls back to streaming for progress instead of reporting a wrapped size. The limitation is documented in `XzSize.kt`.
+- **Main-thread `getprop` removed.** Startup device information now uses `Build`/`DisplayMetrics` reads plus an IO `LaunchedEffect`, removing an ANR risk from a slow property service.
+- **Explicit coroutines dependency.** `kotlinx-coroutines-android:1.7.3` is declared in `app/build.gradle.kts` instead of relying on a transitive version.
+- **Conditional release signing.** The release `signingConfig` is wired only when a keystore is present, so builds without one still produce an unsigned APK instead of failing validation.
+- **Notification throttle.** The ongoing DSU notification updates at most once per second while still showing live bytes, throughput and ETA.
+- **Install-gate race fixed.** `startInstall(readyOverride = true)` skips a redundant backend check after a successful root probe, avoiding a double prompt.
+- **Root switch cannot wedge.** The Settings probe resets its busy flag in a `finally` block, so rotation or process death during the `su` dialog cannot leave the toggle stuck.
+
+### Code changes in this release
 
 | Area | Change |
 |------|--------|
-| `MainActivity.kt` | XZ memory limit corrected; `largeHeap` removed; `allowLargeImages` preference, UI and parameter plumbing removed; 64 GB absolute guard kept; real-time throughput/elapsed info added to `copyGzToLocalTmp` and the SD fallback; `deleteStagedFile` dead code removed; `formatDuration` helper added. |
-| `BdsuEngine` / `BdsuWorkService` | Install pipeline moved out of Compose into a process-wide engine + `dataSync` foreground service. |
-| `Shell` | `copyToFile`, `Sink` and `openSink` gained bounded waits, cancellation cleanup and streaming sinks. |
-| Update checker | ETag persisted only after a parsed body; semver prerelease ordering fixed; 12-hour throttle; quiet low-importance channel. |
-| `AndroidManifest.xml` | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`; `BdsuWorkService` declared; `android:largeHeap` removed. |
-| `app/build.gradle.kts` | `versionCode 122`, `versionName "1.4.1"`; R8/resource shrinking for debug and release; conditional release signing via `BDSY_KEYSTORE_FILE`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`. |
-| Resources | New adaptive launcher icon (`ic_launcher*.xml`, `ic_launcher_foreground.xml`, `ic_android.xml`); `themes.xml` uses `android:Theme.DeviceDefault.DayNight`. |
-| `proguard-rules.pro` | Keep rules for Shizuku and xz. |
+| `MainActivity.kt` | `ShellMode`, `Backend`/`ShizukuBackend`/`RootBackend`, `probeRoot()`, `ensureReady()`, `ready()`, `PREF_USE_ROOT`; Root switch and status UI; easter egg; SD-aware cleanup with a 7-day window and `keep`; diagnostics; install gate; copy-loop cancellation; notification throttle. |
+| `XzSize.kt` | gzip ISIZE modulo-2³² behavior documented and guarded at the call site. |
+| `app/build.gradle.kts` | `versionCode 123`, `versionName "1.5.0"`; explicit coroutines dependency; release signing wired only when a keystore exists. |
+| `website/` | New standalone landing page, design record and app assets. |
+| Docs | README, USER_GUIDE, RELEASE_NOTES and MODIFICATIONS updated for optional root and 1.5.0. |
 
 See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style change notice.
 
@@ -66,23 +64,23 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 
 ## Installation
 
-1. Download `bDSU-1.4.1.apk` from this release.
+1. Download `bDSU-1.5.0.apk` from this release.
 2. Allow installs from your browser/file manager if prompted.
 3. Install and open bDSU.
-4. Grant Shizuku access when asked. Shizuku must be running (via ADB, root or wireless debugging).
+4. Connect Shizuku, or enable root and approve the request in your root manager.
 5. Pick a catalog ROM or a local `.img`, `.img.xz` or `.img.gz`, choose userdata, and let bDSU prepare and launch the DSU installer.
 6. Confirm the install in the system DSU dialog and reboot.
 
 ### Upgrade note
 
-This build uses a **new signing key**. If you installed an earlier bDSU release signed with the old key, Android will refuse an in-place update. Uninstall the old app first, then install 1.4.1. Your downloaded ROM files are not removed by uninstalling the app.
+This build uses a **new signing key**. Android will refuse an in-place update over a build signed with the previous key. Uninstall the old bDSU first, then install 1.5.0. Downloaded ROM files are not removed by uninstalling the app.
 
 ---
 
 ## Requirements
 
 - Android 10 (API 29) or newer.
-- Shizuku running and permission granted.
+- Shizuku running with permission granted, **or** root from Magisk, KernelSU or APatch.
 - An **unlocked bootloader** (required by DSU itself).
 - Enough free space for the staged image and the userdata image.
 
@@ -92,12 +90,12 @@ This build uses a **new signing key**. If you installed an earlier bDSU release 
 
 - Keystore: project release keystore (not shipped in the source tree).
 - Certificate DN: `CN=ayaz, OU=Bdsu_, O=bdsu, L=., ST=., C=99`
-- SHA-256: `53b9da43e61c8fdabea23777ff3b63069bd311c9e8f32076cf97defd1265dd8e`
+- SHA-256: `8a9ad8ab1421d01d0063728849e057b740dda1239b0e31c3ed45cbb13dfc8aa8`
 
 Verify the download with:
 
 ```bash
-apksigner verify --print-certs bDSU-1.4.1.apk
+apksigner verify --print-certs bDSU-1.5.0.apk
 ```
 
 ---

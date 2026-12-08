@@ -73,7 +73,8 @@ fun readXzUncompressedSize(channel: FileChannel, size: Long): Long = runCatching
     if (total <= 0L) -1L else total
 }.getOrDefault(-1L)
 
-/** Raw gzip ISIZE field (mod 2^32). Values >= 4 GiB wrap and are reported as -1. */
+/** Raw gzip ISIZE field (mod 2^32, little endian). Exact only below 4 GiB; a
+ *  larger payload wraps, so callers must not treat this as a hard upper bound. */
 fun readGzipUncompressedSize(file: File): Long = runCatching {
     RandomAccessFile(file, "r").use { raf ->
         val size = raf.length()

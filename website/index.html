@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0d14">
+  <title>bDSU — install GSIs through Android DSU</title>
+  <meta name="description" content="bDSU picks a GSI from its catalog or a local image, verifies its SHA-256, packages it, and hands it to Android's Dynamic System Update installer. Reboot in, reboot back out — the stock system stays untouched.">
+  <meta property="og:title" content="bDSU — install GSIs through Android DSU">
+  <meta property="og:description" content="Try a GSI without flashing your phone. 29 verified catalog builds, SHA-256 checked, reversible by design.">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="apple-touch-icon" href="assets/icon.png">
+  <style>
+    :root{
+      --bg:#0b0d14;
+      --card:#10141c;
+      --raised:#181d28;
+      --text:#e9edf4;
+      --text2:#a6adbb;
+      --muted:#767e8f;
+      --accent:#5ec8f0;
+      --hairline:rgba(233,237,244,.08);
+      --hairline-strong:rgba(233,237,244,.16);
+      --ease:cubic-bezier(.22,1,.36,1);
+      --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+      --mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,"Liberation Mono",monospace;
+    }
+    *,*::before,*::after{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0;
+      background:var(--bg);
+      color:var(--text);
+      font-family:var(--sans);
+      font-size:15px;
+      line-height:1.6;
+      -webkit-font-smoothing:antialiased;
+      text-rendering:optimizeLegibility;
+    }
+    img{display:block;max-width:100%}
+    a{color:inherit}
+    code{
+      font-family:var(--mono);font-size:.88em;color:var(--text);
+      background:var(--raised);padding:1px 5px;border-radius:4px;
+    }
+    ::selection{background:rgba(94,200,240,.28);color:var(--text)}
+    :focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+    section[id]{scroll-margin-top:80px}
+    .skip{
+      position:absolute;left:-9999px;top:0;z-index:100;
+      background:var(--text);color:var(--bg);padding:12px 16px;border-radius:0 0 8px 0;
+      font-size:14px;font-weight:500;text-decoration:none;
+    }
+    .skip:focus{left:0}
+    .wrap{width:100%;max-width:1180px;margin:0 auto;padding:0 32px}
+
+    /* Header */
+    .site-header{
+      position:sticky;top:0;z-index:50;
+      background:var(--bg);
+      border-bottom:1px solid var(--hairline);
+    }
+    .header-inner{display:flex;align-items:center;gap:32px;height:64px}
+    .brand{
+      display:inline-flex;align-items:center;gap:10px;
+      text-decoration:none;font-weight:600;font-size:17px;letter-spacing:-.01em;
+    }
+    .brand-icon{width:28px;height:28px;border-radius:8px;flex:none;box-shadow:0 0 0 1px var(--hairline-strong)}
+    .site-nav{display:flex;align-items:center;gap:24px}
+    .site-nav a{
+      color:var(--text2);text-decoration:none;font-size:14px;
+      transition:color 150ms var(--ease);
+    }
+    .site-nav a:hover{color:var(--text)}
+    .header-cta{margin-left:auto}
+
+    /* Buttons */
+    .btn{
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;
+      height:44px;padding:0 20px;border-radius:8px;
+      font-size:14px;font-weight:500;line-height:1;text-decoration:none;
+      border:1px solid transparent;cursor:pointer;
+      transition:background-color 150ms var(--ease),border-color 150ms var(--ease),color 150ms var(--ease),transform 120ms var(--ease);
+    }
+    .btn svg{width:16px;height:16px;flex:none}
+    .btn:active{transform:scale(.98)}
+    .btn-primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+    .btn-primary:hover{background:#fff;border-color:#fff}
+    .btn-secondary{background:var(--raised);color:var(--text);border-color:var(--hairline)}
+    .btn-secondary:hover{border-color:var(--hairline-strong);background:#1e2432}
+    .btn-ghost{
+      height:36px;padding:0 14px;background:transparent;color:var(--text);
+      border-color:var(--hairline-strong);
+    }
+    .btn-ghost:hover{background:var(--raised)}
+
+    /* Mobile menu */
+    .mobile-menu{display:none;margin-left:auto;position:relative}
+    .mobile-menu summary{
+      list-style:none;cursor:pointer;display:grid;place-items:center;
+      width:36px;height:36px;border:1px solid var(--hairline-strong);border-radius:8px;
+      color:var(--text);
+    }
+    .mobile-menu summary::-webkit-details-marker{display:none}
+    .mobile-menu nav{
+      position:absolute;right:0;top:44px;min-width:208px;
+      background:var(--card);border:1px solid var(--hairline-strong);border-radius:12px;
+      padding:8px;display:grid;gap:2px;
+      box-shadow:0 16px 40px rgba(0,0,0,.45);
+    }
+    .mobile-menu nav a{
+      text-decoration:none;color:var(--text2);font-size:14px;
+      padding:12px;border-radius:6px;
+    }
+    .mobile-menu nav a:hover{background:var(--raised);color:var(--text)}
+
+    /* Hero */
+    .hero{
+      display:grid;grid-template-columns:1.05fr .95fr;gap:64px;align-items:center;
+      padding-top:96px;padding-bottom:88px;
+    }
+    .eyebrow{
+      display:inline-flex;align-items:center;gap:8px;
+      margin:0 0 20px;font-family:var(--mono);font-size:12px;letter-spacing:.01em;
+      color:var(--text2);
+    }
+    .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+    h1{
+      margin:0;font-size:clamp(40px,5.2vw,60px);line-height:1.06;
+      letter-spacing:-.025em;font-weight:500;max-width:16ch;
+    }
+    .lede{
+      margin:24px 0 0;max-width:37rem;
+      font-size:18px;line-height:1.55;color:var(--text2);
+    }
+    .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+    .meta{
+      margin:20px 0 0;font-family:var(--mono);font-size:12px;
+      color:var(--muted);letter-spacing:.01em;
+    }
+    .hero-visual{position:relative;justify-self:center;width:100%;max-width:320px}
+    .device{
+      margin:0;padding:8px;border-radius:40px;
+      background:var(--raised);
+      border:1px solid var(--hairline-strong);
+      box-shadow:0 32px 80px rgba(0,0,0,.5);
+    }
+    .device img{
+      width:100%;height:auto;border-radius:32px;
+      aspect-ratio:1080/2304;object-fit:cover;object-position:top center;
+    }
+    .device-sm{max-width:224px;padding:6px;border-radius:28px}
+    .device-sm img{border-radius:22px}
+    .slot-chip{
+      position:absolute;left:-16px;bottom:36px;
+      display:inline-flex;align-items:center;gap:8px;
+      padding:8px 12px;border-radius:8px;
+      background:var(--card);border:1px solid var(--hairline-strong);
+      font-family:var(--mono);font-size:11.5px;color:var(--text2);
+      box-shadow:0 10px 28px rgba(0,0,0,.4);
+      white-space:nowrap;
+    }
+    .slot-chip .slot{display:inline-grid;grid-auto-flow:column;gap:3px}
+    .slot-chip .slot i{width:8px;height:12px;border-radius:2px;background:var(--raised);border:1px solid var(--hairline-strong)}
+    .slot-chip .slot i.on{background:var(--accent);border-color:var(--accent)}
+
+    /* Stats */
+    .stats{
+      display:grid;grid-template-columns:repeat(3,1fr);gap:32px;
+      padding-bottom:96px;
+    }
+    .stat{padding-top:20px;border-top:1px solid var(--hairline)}
+    .stat b{
+      display:block;font-size:32px;font-weight:500;line-height:1.1;
+      letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+    }
+    .stat span{display:block;margin-top:6px;font-size:13px;color:var(--text2)}
+
+    /* Sections */
+    .section{padding-top:96px;padding-bottom:96px}
+    .section + .section{border-top:1px solid var(--hairline)}
+    .section-head{max-width:44rem;margin-bottom:48px}
+    .section-kicker{
+      margin:0 0 12px;font-family:var(--mono);font-size:12px;color:var(--muted);
+      letter-spacing:.01em;
+    }
+    h2{
+      margin:0;font-size:clamp(28px,3.4vw,36px);line-height:1.15;
+      letter-spacing:-.02em;font-weight:500;
+    }
+    .section-head p{margin:16px 0 0;font-size:16px;line-height:1.6;color:var(--text2);max-width:38rem}
+
+    /* Steps */
+    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
+    .step{padding-top:20px;border-top:1px solid var(--hairline)}
+    .step .num{
+      font-family:var(--mono);font-size:12px;color:var(--accent);
+      letter-spacing:.04em;font-variant-numeric:tabular-nums;
+    }
+    .step h3{margin:12px 0 0;font-size:17px;font-weight:500;letter-spacing:-.01em}
+    .step p{margin:8px 0 0;font-size:14px;line-height:1.6;color:var(--text2)}
+    .step code{
+      font-family:var(--mono);font-size:12.5px;color:var(--text);
+      background:var(--raised);padding:1px 5px;border-radius:4px;
+    }
+
+    /* Split sections */
+    .split{display:grid;grid-template-columns:1fr .8fr;gap:64px;align-items:center}
+    .split.visual-first{grid-template-columns:.8fr 1fr}
+    .split .visual{justify-self:center;width:224px}
+
+    /* Catalog */
+    .family-grid{
+      display:grid;grid-template-columns:1fr 1fr;gap:0 40px;
+      margin-top:32px;border-top:1px solid var(--hairline);
+    }
+    .family{
+      display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+      padding:12px 0;border-bottom:1px solid var(--hairline);
+      font-size:14px;
+    }
+    .family .android{
+      font-family:var(--mono);font-size:12.5px;color:var(--muted);
+      font-variant-numeric:tabular-nums;white-space:nowrap;
+    }
+    .family-note{margin:20px 0 0;font-size:13px;color:var(--muted)}
+
+    /* Safety */
+    .safety-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px 56px}
+    .safety-item{display:flex;gap:16px;align-items:flex-start}
+    .icon-box{
+      flex:none;display:grid;place-items:center;width:36px;height:36px;
+      border-radius:10px;background:var(--raised);border:1px solid var(--hairline);
+      color:var(--text2);
+    }
+    .icon-box svg{width:18px;height:18px}
+    .safety-item h3{margin:2px 0 0;font-size:16px;font-weight:500;letter-spacing:-.01em}
+    .safety-item p{margin:8px 0 0;font-size:14px;line-height:1.6;color:var(--text2)}
+
+    /* Requirements */
+    .req-list{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:16px}
+    .req-list li{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;line-height:1.55;color:var(--text2)}
+    .req-list li svg{width:16px;height:16px;flex:none;margin-top:3px;color:var(--accent)}
+    .req-list strong{color:var(--text);font-weight:500}
+    .note{
+      margin-top:24px;padding:16px 20px;border-radius:12px;
+      background:var(--card);border:1px solid var(--hairline);
+      font-size:13.5px;line-height:1.65;color:var(--text2);
+    }
+    .note b{color:var(--text);font-weight:500}
+
+    /* CTA */
+    .cta-wrap{padding-bottom:96px}
+    .cta-band{
+      display:flex;align-items:center;justify-content:space-between;gap:32px;
+      padding:40px 48px;border-radius:16px;
+      background:var(--card);border:1px solid var(--hairline-strong);
+    }
+    .cta-band h2{font-size:clamp(24px,3vw,32px);max-width:22ch}
+    .cta-band p{margin:12px 0 0;font-size:14px;color:var(--text2)}
+    .cta-actions{display:flex;gap:12px;flex-wrap:wrap;flex:none}
+
+    /* Footer */
+    .site-footer{border-top:1px solid var(--hairline);padding:40px 0 48px}
+    .footer-inner{display:flex;flex-wrap:wrap;gap:24px 40px;align-items:center;justify-content:space-between}
+    .footer-left{display:flex;align-items:center;gap:10px;color:var(--text2);font-size:13px}
+    .footer-icon{width:22px;height:22px;border-radius:6px;box-shadow:0 0 0 1px var(--hairline-strong)}
+    .footer-links{display:flex;flex-wrap:wrap;gap:20px;font-size:13px}
+    .footer-links a{color:var(--text2);text-decoration:none;transition:color 150ms var(--ease)}
+    .footer-links a:hover{color:var(--text)}
+    .footer-note{
+      width:100%;padding-top:24px;border-top:1px solid var(--hairline);
+      display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;
+      font-family:var(--mono);font-size:11.5px;color:var(--muted);
+    }
+
+    /* Entrance: one short fade-and-rise on the hero only */
+    @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+    .hero-copy > *{animation:rise 420ms var(--ease) both}
+    .hero-copy > *:nth-child(2){animation-delay:60ms}
+    .hero-copy > *:nth-child(3){animation-delay:120ms}
+    .hero-copy > *:nth-child(4){animation-delay:180ms}
+    .hero-copy > *:nth-child(5){animation-delay:240ms}
+    .hero-visual{animation:rise 500ms var(--ease) 120ms both}
+
+    @media (max-width:860px){
+      .site-nav{display:none}
+      .header-cta{display:none}
+      .mobile-menu{display:block}
+      .hero{grid-template-columns:1fr;gap:48px;padding-top:64px;padding-bottom:64px}
+      .hero-visual{max-width:264px}
+      .lede{font-size:17px}
+      .stats{grid-template-columns:1fr;gap:0;padding-bottom:64px}
+      .stat{padding:16px 0;border-top:1px solid var(--hairline)}
+      .stat:first-child{padding-top:20px}
+      .section{padding-top:64px;padding-bottom:64px}
+      .steps{grid-template-columns:1fr;gap:24px}
+      .split,.split.visual-first{grid-template-columns:1fr;gap:40px}
+      .split .visual{order:2}
+      .safety-grid{grid-template-columns:1fr;gap:28px}
+      .family-grid{grid-template-columns:1fr}
+      .cta-band{flex-direction:column;align-items:flex-start;padding:32px 24px}
+      .cta-actions{width:100%}
+      .slot-chip{left:0}
+    }
+    @media (max-width:480px){
+      .wrap{padding:0 20px}
+      h1{font-size:38px}
+      .hero-actions{flex-direction:column;align-items:stretch}
+      .hero-actions .btn{width:100%}
+      .cta-actions{flex-direction:column}
+      .cta-actions .btn{width:100%}
+      .device-sm{max-width:200px}
+    }
+    @media (prefers-reduced-motion:reduce){
+      html{scroll-behavior:auto}
+      *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
+    }
+  </style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="bDSU home">
+      <img class="brand-icon" src="assets/icon.png" width="28" height="28" alt="">
+      <span>bDSU</span>
+    </a>
+
+    <nav class="site-nav" aria-label="Primary">
+      <a href="#how">How it works</a>
+      <a href="#catalog">Catalog</a>
+      <a href="#safety">Safety</a>
+      <a href="#requirements">Requirements</a>
+    </nav>
+
+    <a class="btn btn-ghost header-cta" href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+      GitHub
+    </a>
+
+    <details class="mobile-menu">
+      <summary aria-label="Open menu">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </summary>
+      <nav aria-label="Mobile">
+        <a href="#how">How it works</a>
+        <a href="#catalog">Catalog</a>
+        <a href="#safety">Safety</a>
+        <a href="#requirements">Requirements</a>
+        <a href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero wrap" id="top">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Dynamic System Updates</p>
+      <h1>Try a GSI without flashing your phone</h1>
+      <p class="lede">bDSU picks a ROM from the built-in catalog or a local image, verifies its SHA-256, packages it, and hands it to Android's own Dynamic System Update installer. Reboot into the GSI, reboot back out — the stock system stays untouched.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">
+          Get bDSU on GitHub
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/ayzlol/bdsu-adb-dsu/releases" target="_blank" rel="noopener">Browse releases</a>
+      </div>
+      <p class="meta">v1.4.1 · November 23, 2026 · GPL-3.0-or-later</p>
+    </div>
+
+    <div class="hero-visual">
+      <figure class="device">
+        <img src="assets/01-main-screen.jpg" width="1080" height="2304" alt="bDSU main screen: Shizuku connection, the ROM downloader, the download folder, device information and the local ROM picker" fetchpriority="high">
+      </figure>
+      <div class="slot-chip" aria-hidden="true">
+        <span class="slot"><i class="on"></i><i></i></span>
+        dsu slot active · stock untouched
+      </div>
+    </div>
+  </section>
+
+  <section class="stats wrap" aria-label="At a glance">
+    <div class="stat"><b>29</b><span>catalog builds across 11 ROM families</span></div>
+    <div class="stat"><b>~2 MB</b><span>the whole release APK</span></div>
+    <div class="stat"><b>10+</b><span>minimum Android version, API 29</span></div>
+  </section>
+
+  <section class="section wrap" id="how">
+    <div class="section-head">
+      <p class="section-kicker">How it works</p>
+      <h2>Pick, verify, reboot</h2>
+      <p>DSU is Android's own mechanism for booting a second system image next to the one already installed. bDSU handles the download, the checksum and the staging; the installer and the boot decision stay with Android.</p>
+    </div>
+    <div class="steps">
+      <article class="step">
+        <span class="num">01</span>
+        <h3>Pick a build</h3>
+        <p>Choose one of 29 catalog builds across 11 ROM families, or open a local <code>.img</code>, <code>.img.xz</code> or <code>.img.gz</code> you already have.</p>
+      </article>
+      <article class="step">
+        <span class="num">02</span>
+        <h3>Verify and stage</h3>
+        <p>Catalog downloads are checked against their published SHA-256, then packaged for DSU. Every stage reports live progress — bytes, MB/s and an ETA.</p>
+      </article>
+      <article class="step">
+        <span class="num">03</span>
+        <h3>Reboot into it</h3>
+        <p>bDSU hands the image to the system DSU installer. You confirm Android's dialog — bDSU never reboots on its own — and the GSI runs in its own slot until you reboot back.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section wrap split" id="catalog">
+    <div>
+      <p class="section-kicker">Catalog</p>
+      <h2>29 builds, each with a published digest</h2>
+      <p style="margin:16px 0 0;font-size:16px;line-height:1.6;color:var(--text2);max-width:36rem">The built-in catalog spans 11 ROM families. Every entry carries the exact byte size and SHA-256 of the upstream release asset, and downloads are limited to HTTPS GitHub release URLs. The app shows the source URL and full digest for each build.</p>
+      <div class="family-grid" aria-label="ROM families in the catalog">
+        <div class="family"><span>AOSP</span><span class="android">Android 15 · 16</span></div>
+        <div class="family"><span>ArrowOS</span><span class="android">Android 13</span></div>
+        <div class="family"><span>Clover</span><span class="android">Android 16</span></div>
+        <div class="family"><span>crDroid</span><span class="android">Android 15 · 16</span></div>
+        <div class="family"><span>DerpFest</span><span class="android">Android 14 · 16</span></div>
+        <div class="family"><span>Evolution X</span><span class="android">Android 16</span></div>
+        <div class="family"><span>Halcyon</span><span class="android">Android 15</span></div>
+        <div class="family"><span>LineageOS</span><span class="android">Android 16</span></div>
+        <div class="family"><span>PixelOS</span><span class="android">Android 16</span></div>
+        <div class="family"><span>VoltageOS</span><span class="android">Android 16</span></div>
+        <div class="family"><span>YAAP</span><span class="android">Android 16</span></div>
+      </div>
+      <p class="family-note">Each family expands to its current builds in the app, with the source URL and full SHA-256 for every ROM.</p>
+    </div>
+    <div class="visual">
+      <figure class="device device-sm">
+        <img src="assets/02-gsi-rom-catalog.jpg" width="234" height="500" alt="The GSI ROM catalog in bDSU, listing 29 builds across 11 ROM families">
+      </figure>
+    </div>
+  </section>
+
+  <section class="section wrap" id="safety">
+    <div class="section-head">
+      <p class="section-kicker">Safety</p>
+      <h2>Fail closed, then leave the rest to Android</h2>
+      <p>A DSU install can fail. It should never quietly boot something you did not ask for.</p>
+    </div>
+    <div class="safety-grid">
+      <div class="safety-item">
+        <span class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
+        <div>
+          <h3>Digest checked twice</h3>
+          <p>Catalog downloads must match their SHA-256 after the download and again right before install. A mismatch is rejected, never installed.</p>
+        </div>
+      </div>
+      <div class="safety-item">
+        <span class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></span>
+        <div>
+          <h3>Reversible by design</h3>
+          <p>The GSI boots in a separate DSU slot. Your installed system stays untouched, and a reboot takes you back to stock.</p>
+        </div>
+      </div>
+      <div class="safety-item">
+        <span class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
+        <div>
+          <h3>A 64 GB decompression guard</h3>
+          <p>The decompressor counts real bytes and stops at 64 GB, so a corrupt or hostile stream cannot fill your storage through a fake header.</p>
+        </div>
+      </div>
+      <div class="safety-item">
+        <span class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
+        <div>
+          <h3>Built for long installs</h3>
+          <p>The install engine is process-wide: rotation, theme changes and leaving the app do not interrupt it. A foreground service with an ongoing notification — and a Cancel action — keeps staging alive.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap split visual-first" id="requirements">
+    <div class="visual">
+      <figure class="device device-sm">
+        <img src="assets/03-settings.jpg" width="234" height="500" alt="bDSU settings: up to date on 1.4.1, Wi-Fi only download and Use phone colors">
+      </figure>
+    </div>
+    <div>
+      <p class="section-kicker">Requirements</p>
+      <h2>What your phone needs</h2>
+      <ul class="req-list">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Android 10 or newer</strong> — DSU is available from API 29.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Shizuku from GitHub</strong> — bDSU's shell access. The Play Store build is frozen, so use the GitHub build.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>An unlocked bootloader</strong> — required by DSU itself; bDSU cannot bypass it.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Enough free space</strong> — for the staged image and the userdata image.</span></li>
+      </ul>
+      <p class="note"><b>Worth knowing.</b> Downloads are Wi-Fi-only by default, and userdata can be persistent or temporary per install. On Android 12 and up, Use phone colors follows your Material You palette. Optional root support (Magisk, KernelSU, APatch) is being added, falling back to Shizuku automatically when root is missing or denied.</p>
+    </div>
+  </section>
+
+  <div class="cta-wrap wrap">
+    <section class="cta-band" aria-label="Download">
+      <div>
+        <h2>Pick a build and reboot into it</h2>
+        <p>Free, open source under GPL-3.0-or-later. The latest release is v1.4.1.</p>
+      </div>
+      <div class="cta-actions">
+        <a class="btn btn-primary" href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">Get it on GitHub</a>
+        <a class="btn btn-secondary" href="https://github.com/ayzlol/bdsu-adb-dsu/releases" target="_blank" rel="noopener">Releases</a>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-left">
+      <img class="footer-icon" src="assets/icon.png" width="22" height="22" alt="">
+      <span>bDSU — GSIs through Dynamic System Updates</span>
+    </div>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/ayzlol/bdsu-adb-dsu/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/ayzlol/bdsu-adb-dsu/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      <a href="https://github.com/RikkaApps/Shizuku" target="_blank" rel="noopener">Shizuku</a>
+    </nav>
+    <div class="footer-note">
+      <span>Built by ayzlol · testing and ideas by unfayd</span>
+      <span>A hobby project, tested on real devices</span>
+      <span>v1.4.1 · 2026-11-23</span>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # bDSU User Guide
 
-This guide explains how to prepare a device, connect bDSU to Shizuku, download or choose a ROM image, and start an Android DSU installation. The app's behavior and available catalog entries can change between releases; verify the details shown in the app and on the upstream ROM release page before installing.
+This guide explains how to prepare a device, give bDSU shell access (Shizuku or optional root), download or choose a ROM image, and start an Android DSU installation. The app's behavior and available catalog entries can change between releases; verify the details shown in the app and on the upstream ROM release page before installing.
 
 > **Important:** DSU/GSI compatibility depends on the device model, Android build, Treble implementation, ABI, partition layout, bootloader state, vendor firmware, and free storage. bDSU displays its catalog without automatically filtering it for device compatibility. A successful download or installer launch does not guarantee that the image will boot. Keep a working recovery path and follow your device manufacturer's recovery instructions.
 
@@ -9,7 +9,7 @@ This guide explains how to prepare a device, connect bDSU to Shizuku, download o
 - bDSU supports Android API 29 (Android 10) and newer according to the current app configuration. Actual DSU availability varies by device and Android build.
 - The device must support the selected GSI and Android DSU implementation. An unlocked bootloader is commonly required for DSU use; bDSU does not unlock it or bypass device security.
 - Keep ample internal free space. Images can be large, and installation may need space for the downloaded archive, a decompressed image, a gzip staging copy, and optional DSU userdata. The app checks some staging-space conditions, but device storage behavior can vary.
-- Install and start [Shizuku](https://github.com/RikkaApps/Shizuku). bDSU uses Shizuku's authorized shell access for staging and launching DSU; it does not provide root or a privilege bypass.
+- Install and start [Shizuku](https://github.com/RikkaApps/Shizuku), or use root if the device already has it. bDSU uses authorized shell access for staging and launching DSU; it does not provide root or a privilege bypass by itself.
 - Use only ROM images you trust and that are built for your device's architecture and partition type.
 
 ## Install and start Shizuku
@@ -20,7 +20,13 @@ For ADB startup, use the commands and instructions provided by your installed Sh
 
 Leave Shizuku's service running, then open bDSU and press **Connect Shizuku**. Approve the permission request in Shizuku. bDSU should report that the service is connected and permission is granted. If it does not, confirm that Shizuku is running and that bDSU has not been denied or had its permission revoked.
 
-Shizuku is needed for DSU installation and launch. Browsing the catalog and downloading a catalog image use Android's DownloadManager and do not by themselves require Shizuku.
+Shizuku is needed for DSU installation and launch unless bDSU is using root instead. Browsing the catalog and downloading a catalog image use Android's DownloadManager and do not by themselves require Shizuku.
+
+## Optional root
+
+If your device already runs Magisk, KernelSU or APatch, you can let bDSU use that root shell instead of Shizuku. Open **Settings** and leave **Use root when available** on (it is the default). bDSU checks for a normal `su` shell when you enable the switch or when you start an install; simply opening the app does not trigger a root request.
+
+Approve the root request in your manager the first time. If root is missing or denied, bDSU keeps working through Shizuku, so the Shizuku setup above is still the fallback. Root access is not a substitute for an unlocked bootloader or device support for DSU.
 
 ## Review device information
 
@@ -65,13 +71,13 @@ A device may expose removable storage to the app but not to the Shizuku shell pr
 
 ## Install into DSU
 
-1. Confirm the selected image is the intended build and Shizuku is connected with permission granted.
+1. Confirm the selected image is the intended build and that shell access is ready: root connected, or Shizuku connected with permission granted.
 2. Review the userdata choice and staging settings.
-3. Press **Install into DSU** once and keep the app and Shizuku available while the operation runs.
+3. Press **Install into DSU** once and keep the app and its shell access (root or Shizuku) available while the operation runs.
 4. Watch the progress panel for verification, decompression/copying, staging, and launch status. The same English phase messages are also shown in an ongoing **DSU operations** notification so you can leave the app while a large image is prepared; allow notifications on Android 13+ if you want to see them.
 5. When Android's DSU verification/installer screen appears, review its information and follow its instructions. bDSU does not silently reboot the phone.
 
-The app prepares the image in app-specific staging. Depending on image type and device support, it may use an optimized path, including converting an XZ image to gzip in one pass. The primary launch route places a gzip payload in the public Downloads directory and starts Android's DSU VerificationActivity through Shizuku. If that route fails, the app may try a legacy launch using the staged image. Files needed by the system installer are not removed immediately after the confirmation screen is opened.
+The app prepares the image in app-specific staging. Depending on image type and device support, it may use an optimized path, including converting an XZ image to gzip in one pass. The primary launch route places a gzip payload in the public Downloads directory and starts Android's DSU VerificationActivity through root or Shizuku. If that route fails, the app may try a legacy launch using the staged image. Files needed by the system installer are not removed immediately after the confirmation screen is opened.
 
 Do not delete staging files or force-stop bDSU while installation is preparing the image. Keep sufficient free space in public Downloads as well as in the selected staging location.
 
@@ -85,7 +91,7 @@ If something fails, note the exact status and stage shown in the app. Open **Deb
 |---|---|
 | Download fails or times out | Network access, free storage, DownloadManager status, and whether the upstream release asset is still available. |
 | Size or SHA-256 mismatch | Do not install that downloaded file. Remove/re-download it and confirm the catalog entry still refers to the intended upstream asset. |
-| Shizuku permission required | Start Shizuku and grant or re-grant bDSU permission. |
+| Shizuku permission required | Start Shizuku and grant or re-grant bDSU permission, or enable root in Settings if the device has it. |
 | Unsupported local file | Use a readable `.img`, `.img.xz`, or `.img.gz` file and keep its filename extension intact. |
 | Not enough staging space | Free storage, use the optional SD staging setting if available, or choose a smaller image/userdata allocation. |
 | "Decompressed image exceeds the 64 GB safety limit" | The image's declared/decompressed size exceeds bDSU's 64 GB safety guard. Verify the file is a genuine GSI and that you have enough free storage; the device's DSU service may also reject very large images. |

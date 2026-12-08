@@ -1,7 +1,7 @@
 ================================================================================
  bDSU (adb-dsu) — MODIFICATION NOTICE
- Version 1.4.1 (versionCode 122)
- Modification date: 2026-11-23
+ Version 1.5.0 (versionCode 123)
+ Modification date: 2026-12-08
 ================================================================================
 
 bDSU - Android DSU sideloader
@@ -30,7 +30,37 @@ released under the same GPL-3.0-or-later terms as the rest of the project.
 No warranty is added or removed by this notice.
 
 --------------------------------------------------------------------------------
- 0. SUMMARY OF THE 1.4.1 CHANGE SET
+ 0. SUMMARY OF THE 1.5.0 CHANGE SET
+--------------------------------------------------------------------------------
+
+   * Optional root backend. `Shell` gained a `ShellMode` selection, a
+     `Backend` abstraction, `ShizukuBackend`, `RootBackend` (generic
+     `su -c`), `probeRoot()` with a 3-second watchdog, `ensureReady()` and
+     `ready()`. Magisk, KernelSU and APatch are supported through the same
+     contract. `su` is never invoked at startup; it is probed only when the
+     Settings switch is enabled or an install starts, and a failed or denied
+     probe falls back to Shizuku. Shizuku is preferred when already ready.
+   * Root UI. Settings gained a "Use root when available" switch with a live
+     detection status; the connection card and install gate now accept either
+     backend; the diagnostics panel reports the active backend.
+   * Staged-image cleanup. `stagedImageFiles()` scans every
+     `getExternalFilesDirs(DIRECTORY_DOWNLOADS)` entry, so SD-card staging is
+     cleaned too. Automatic deletion now uses a 7-day window, passes the active
+     install image as `keep`, and Settings gained a manual "Clear staged
+     images" action for files older than 6 hours.
+   * Hidden easter egg. Four taps within 1.5 seconds on the "bDSU version" row
+     show `R.drawable.easter_egg` for five seconds.
+   * Website. Added the standalone `website/` landing page (no build step).
+   * Fixes. SD -> internal copy cancellation; gzip ISIZE modulo guard;
+     `getprop` moved off the main thread; explicit coroutines dependency;
+     conditional release signing; notification updates throttled to 1/s; the
+     install gate no longer double-checks after a root probe; the root-switch
+     probe resets its busy flag in `finally`.
+   * Version: versionCode 122 -> 123, versionName "1.4.1" -> "1.5.0",
+     applicationId unchanged at `com.ayzlol.bdsu`.
+
+--------------------------------------------------------------------------------
+ 1. SUMMARY OF THE 1.4.1 CHANGE SET
 --------------------------------------------------------------------------------
 
    * XZ decompressor memory limit corrected. The previous value was passed to

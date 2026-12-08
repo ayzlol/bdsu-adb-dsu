@@ -1,0 +1,5 @@
+Optional root support: bDSU can use Magisk, KernelSU or APatch through the standard su contract and falls back to Shizuku automatically. Root is only probed when enabled or before an install.
+
+Staged-image cleanup now covers SD-card staging, keeps an active install's image, and uses a 7-day window. Settings gains a Clear staged images action.
+
+Also fixes copy cancellation, gzip size handling, a main-thread getprop call, release signing, and notification throttling. Hidden easter egg: tap the version row four times.

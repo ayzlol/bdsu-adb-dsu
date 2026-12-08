@@ -31,8 +31,8 @@ android {
         applicationId = "com.ayzlol.bdsu"
         minSdk = 29
         targetSdk = 34
-        versionCode = 122
-        versionName = "1.4.1"
+        versionCode = 123
+        versionName = "1.5.0"
     }
     buildTypes {
         debug {
@@ -44,6 +44,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The signingConfigs entry above is only populated when the keystore
+            // file and passwords are present. Wiring it here fixes the release bug
+            // where the config was created but never used (every release APK was
+            // unsigned). Without a keystore we leave it unset so assembleRelease
+            // still produces an unsigned APK instead of failing on storeFile.
+            val configured = signingConfigs.getByName("release")
+            if (configured.storeFile != null) signingConfig = configured
         }
     }
     packaging {
@@ -81,6 +88,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    // Compose and activity-compose already pull coroutines transitively; declare
+    // it explicitly so the Dispatchers.IO / StateFlow use in MainActivity cannot
+    // silently depend on a transitive version.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("org.tukaani:xz:1.9")
     testImplementation("junit:junit:4.13.2")
 }
