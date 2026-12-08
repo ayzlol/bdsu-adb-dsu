@@ -9,8 +9,11 @@
   <meta name="description" content="bDSU picks a GSI from its catalog or a local image, verifies its SHA-256, packages it, and hands it to Android's Dynamic System Update installer. Reboot in, reboot back out — the stock system stays untouched.">
   <meta property="og:title" content="bDSU — install GSIs through Android DSU">
   <meta property="og:description" content="Try a GSI without flashing your phone. 29 verified catalog builds, SHA-256 checked, reversible by design.">
-  <link rel="icon" type="image/png" href="assets/icon.png">
-  <link rel="apple-touch-icon" href="assets/icon.png">
+  <link rel="icon" href="assets/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
   <style>
     :root{
       --bg:#0b0d14;
@@ -148,7 +151,7 @@
     }
     .device img{
       width:100%;height:auto;border-radius:32px;
-      aspect-ratio:1080/2304;object-fit:cover;object-position:top center;
+      aspect-ratio:755/1600;object-fit:cover;object-position:top center;
     }
     .device-sm{max-width:224px;padding:6px;border-radius:28px}
     .device-sm img{border-radius:22px}
@@ -369,12 +372,12 @@
         </a>
         <a class="btn btn-secondary" href="https://github.com/ayzlol/bdsu-adb-dsu/releases" target="_blank" rel="noopener">Browse releases</a>
       </div>
-      <p class="meta">v1.4.1 · November 23, 2026 · GPL-3.0-or-later</p>
+      <p class="meta">v1.5.0 · December 8, 2026 · GPL-3.0-or-later</p>
     </div>
 
     <div class="hero-visual">
       <figure class="device">
-        <img src="assets/01-main-screen.jpg" width="1080" height="2304" alt="bDSU main screen: Shizuku connection, the ROM downloader, the download folder, device information and the local ROM picker" fetchpriority="high">
+        <img src="assets/01-main-screen.jpg" width="755" height="1600" alt="bDSU main screen with root connected: the ROM downloader, the download folder, device information and a selected local system image" fetchpriority="high">
       </figure>
       <div class="slot-chip" aria-hidden="true">
         <span class="slot"><i class="on"></i><i></i></span>
@@ -436,7 +439,7 @@
     </div>
     <div class="visual">
       <figure class="device device-sm">
-        <img src="assets/02-gsi-rom-catalog.jpg" width="234" height="500" alt="The GSI ROM catalog in bDSU, listing 29 builds across 11 ROM families">
+        <img src="assets/02-gsi-rom-catalog.jpg" width="757" height="1600" alt="The GSI ROM catalog in bDSU, listing 29 builds across 11 ROM families">
       </figure>
     </div>
   </section>
@@ -482,7 +485,7 @@
   <section class="section wrap split visual-first" id="requirements">
     <div class="visual">
       <figure class="device device-sm">
-        <img src="assets/03-settings.jpg" width="234" height="500" alt="bDSU settings: up to date on 1.4.1, Wi-Fi only download and Use phone colors">
+        <img src="assets/03-settings.jpg" width="720" height="1600" alt="bDSU settings: version 1.5.0, optional root, staged-image cleanup, Wi-Fi-only downloads and Use phone colors">
       </figure>
     </div>
     <div>
@@ -490,11 +493,24 @@
       <h2>What your phone needs</h2>
       <ul class="req-list">
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Android 10 or newer</strong> — DSU is available from API 29.</span></li>
-        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Shizuku from GitHub</strong> — bDSU's shell access. The Play Store build is frozen, so use the GitHub build.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Shizuku or root</strong> — use the GitHub build of Shizuku, or a device already rooted with Magisk, KernelSU or APatch. bDSU falls back to Shizuku when root is unavailable.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>An unlocked bootloader</strong> — required by DSU itself; bDSU cannot bypass it.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Enough free space</strong> — for the staged image and the userdata image.</span></li>
       </ul>
-      <p class="note"><b>Worth knowing.</b> Downloads are Wi-Fi-only by default, and userdata can be persistent or temporary per install. On Android 12 and up, Use phone colors follows your Material You palette. Optional root support (Magisk, KernelSU, APatch) is being added, falling back to Shizuku automatically when root is missing or denied.</p>
+      <p class="note"><b>Worth knowing.</b> Downloads are Wi-Fi-only by default, and userdata can be persistent or temporary per install. On Android 12 and up, Use phone colors follows your Material You palette. Optional root (Magisk, KernelSU, APatch) is supported and falls back to Shizuku automatically when root is missing or denied.</p>
+    </div>
+  </section>
+
+  <section class="section wrap split" id="extra">
+    <div>
+      <p class="section-kicker">One more thing</p>
+      <h2>There is a small extra in Settings</h2>
+      <p style="margin:16px 0 0;font-size:16px;line-height:1.6;color:var(--text2);max-width:36rem">Four taps on the "bDSU version" row. That is all we are saying.</p>
+    </div>
+    <div class="visual">
+      <figure class="device device-sm">
+        <img src="assets/04-easter-egg.jpg" width="753" height="1600" alt="The hidden bDSU overlay after four taps on the version row">
+      </figure>
     </div>
   </section>
 
@@ -502,7 +518,7 @@
     <section class="cta-band" aria-label="Download">
       <div>
         <h2>Pick a build and reboot into it</h2>
-        <p>Free, open source under GPL-3.0-or-later. The latest release is v1.4.1.</p>
+        <p>Free, open source under GPL-3.0-or-later. The latest release is v1.5.0.</p>
       </div>
       <div class="cta-actions">
         <a class="btn btn-primary" href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">Get it on GitHub</a>
@@ -527,7 +543,7 @@
     <div class="footer-note">
       <span>Built by ayzlol · testing and ideas by unfayd</span>
       <span>A hobby project, tested on real devices</span>
-      <span>v1.4.1 · 2026-11-23</span>
+      <span>v1.5.0 · 2026-12-08</span>
     </div>
   </div>
 </footer>
