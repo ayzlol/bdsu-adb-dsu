@@ -2,8 +2,6 @@
 
 > 💡 **Note:** Downloads include automatic **hash verification** to guarantee file integrity!
 
-**Website:** [bdsu.work.gd](https://bdsu.work.gd)
-
 ## Screenshots
 
 Screens Captured on a Xiaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
