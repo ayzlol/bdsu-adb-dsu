@@ -4,52 +4,50 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0b0d14">
-  <title>bDSU — install GSIs through Android DSU</title>
+  <meta name="theme-color" content="#0a0c11">
+  <title>bDSU — Try a GSI without flashing your phone</title>
   <meta name="description" content="bDSU picks a GSI from its catalog or a local image, verifies its SHA-256, packages it, and hands it to Android's Dynamic System Update installer. Reboot in, reboot back out — the stock system stays untouched.">
-  <meta property="og:title" content="bDSU — install GSIs through Android DSU">
-  <meta property="og:description" content="Try a GSI without flashing your phone. 29 verified catalog builds, SHA-256 checked, reversible by design.">
+  <meta property="og:title" content="bDSU — Try a GSI without flashing your phone">
+  <meta property="og:description" content="29 catalog builds across 11 ROM families, SHA-256 checked twice, reversible by design. For Android 10+.">
+  <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16x16.png">
   <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
+  <script>document.documentElement.classList.add('js')</script>
   <style>
     :root{
-      --bg:#0b0d14;
-      --card:#10141c;
-      --raised:#181d28;
-      --text:#e9edf4;
-      --text2:#a6adbb;
-      --muted:#767e8f;
+      --bg:#0a0c11;
+      --card:#0f131a;
+      --raised:#171c26;
+      --text:#e8ecf3;
+      --text2:#9aa3b2;
+      --muted:#7d8697;
       --accent:#5ec8f0;
-      --hairline:rgba(233,237,244,.08);
-      --hairline-strong:rgba(233,237,244,.16);
+      --ok:#7ee2a8;
+      --warn:#e8c07a;
+      --hairline:rgba(232,236,243,.08);
+      --hairline-strong:rgba(232,236,243,.16);
       --ease:cubic-bezier(.22,1,.36,1);
       --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
       --mono:ui-monospace,"SF Mono","Cascadia Code",Menlo,Consolas,"Liberation Mono",monospace;
     }
     *,*::before,*::after{box-sizing:border-box}
-    html{scroll-behavior:smooth}
+    html{scroll-behavior:smooth;overflow-x:clip}
     body{
-      margin:0;
-      background:var(--bg);
-      color:var(--text);
-      font-family:var(--sans);
-      font-size:15px;
-      line-height:1.6;
-      -webkit-font-smoothing:antialiased;
-      text-rendering:optimizeLegibility;
+      margin:0;background:var(--bg);color:var(--text);
+      font-family:var(--sans);font-size:15px;line-height:1.6;
+      -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+      overflow-x:clip;
     }
     img{display:block;max-width:100%}
     a{color:inherit}
-    code{
-      font-family:var(--mono);font-size:.88em;color:var(--text);
-      background:var(--raised);padding:1px 5px;border-radius:4px;
-    }
+    code,pre{font-family:var(--mono)}
     ::selection{background:rgba(94,200,240,.28);color:var(--text)}
     :focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
-    section[id]{scroll-margin-top:80px}
+    section[id]{scroll-margin-top:88px}
+    .mono{font-family:var(--mono)}
     .skip{
       position:absolute;left:-9999px;top:0;z-index:100;
       background:var(--text);color:var(--bg);padding:12px 16px;border-radius:0 0 8px 0;
@@ -57,12 +55,13 @@
     }
     .skip:focus{left:0}
     .wrap{width:100%;max-width:1180px;margin:0 auto;padding:0 32px}
+    .scroll-progress{position:fixed;inset:0 0 auto 0;height:2px;z-index:60;pointer-events:none}
+    .scroll-progress i{display:block;height:100%;background:var(--accent);opacity:.8;transform:scaleX(0);transform-origin:left center}
 
     /* Header */
     .site-header{
       position:sticky;top:0;z-index:50;
-      background:var(--bg);
-      border-bottom:1px solid var(--hairline);
+      background:var(--bg);border-bottom:1px solid var(--hairline);
     }
     .header-inner{display:flex;align-items:center;gap:32px;height:64px}
     .brand{
@@ -71,11 +70,13 @@
     }
     .brand-icon{width:28px;height:28px;border-radius:8px;flex:none;box-shadow:0 0 0 1px var(--hairline-strong)}
     .site-nav{display:flex;align-items:center;gap:24px}
-    .site-nav a{
-      color:var(--text2);text-decoration:none;font-size:14px;
-      transition:color 150ms var(--ease);
-    }
+    .site-nav a{color:var(--text2);text-decoration:none;font-size:14px;transition:color 150ms var(--ease)}
     .site-nav a:hover{color:var(--text)}
+    .nav-i{
+      font-family:var(--mono);font-size:10px;color:var(--muted);margin-right:6px;
+      letter-spacing:.02em;transition:color 150ms var(--ease);
+    }
+    .site-nav a:hover .nav-i{color:var(--accent)}
     .header-cta{margin-left:auto}
 
     /* Buttons */
@@ -87,156 +88,190 @@
       transition:background-color 150ms var(--ease),border-color 150ms var(--ease),color 150ms var(--ease),transform 120ms var(--ease);
     }
     .btn svg{width:16px;height:16px;flex:none}
+    .btn .arrow{transition:transform 150ms var(--ease)}
+    .btn:hover .arrow{transform:translate(1px,-1px)}
     .btn:active{transform:scale(.98)}
     .btn-primary{background:var(--text);color:var(--bg);border-color:var(--text)}
     .btn-primary:hover{background:#fff;border-color:#fff}
     .btn-secondary{background:var(--raised);color:var(--text);border-color:var(--hairline)}
     .btn-secondary:hover{border-color:var(--hairline-strong);background:#1e2432}
-    .btn-ghost{
-      height:36px;padding:0 14px;background:transparent;color:var(--text);
-      border-color:var(--hairline-strong);
-    }
+    .btn-ghost{height:36px;padding:0 14px;background:transparent;color:var(--text);border-color:var(--hairline-strong)}
     .btn-ghost:hover{background:var(--raised)}
 
     /* Mobile menu */
     .mobile-menu{display:none;margin-left:auto;position:relative}
     .mobile-menu summary{
       list-style:none;cursor:pointer;display:grid;place-items:center;
-      width:36px;height:36px;border:1px solid var(--hairline-strong);border-radius:8px;
-      color:var(--text);
+      width:36px;height:36px;border:1px solid var(--hairline-strong);border-radius:8px;color:var(--text);
     }
     .mobile-menu summary::-webkit-details-marker{display:none}
     .mobile-menu nav{
       position:absolute;right:0;top:44px;min-width:208px;
       background:var(--card);border:1px solid var(--hairline-strong);border-radius:12px;
-      padding:8px;display:grid;gap:2px;
-      box-shadow:0 16px 40px rgba(0,0,0,.45);
+      padding:8px;display:grid;gap:2px;box-shadow:0 16px 40px rgba(0,0,0,.45);
     }
-    .mobile-menu nav a{
-      text-decoration:none;color:var(--text2);font-size:14px;
-      padding:12px;border-radius:6px;
-    }
+    .mobile-menu nav a{text-decoration:none;color:var(--text2);font-size:14px;padding:12px;border-radius:6px}
     .mobile-menu nav a:hover{background:var(--raised);color:var(--text)}
 
     /* Hero */
     .hero{
-      display:grid;grid-template-columns:1.05fr .95fr;gap:64px;align-items:center;
-      padding-top:96px;padding-bottom:88px;
+      position:relative;overflow:clip;
+      display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center;
+      padding-top:88px;padding-bottom:72px;
+    }
+    .hero::before{
+      content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+      background-image:radial-gradient(rgba(232,236,243,.09) 1px,transparent 1px);
+      background-size:24px 24px;
+      -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.55),transparent 72%);
+      mask-image:linear-gradient(180deg,rgba(0,0,0,.55),transparent 72%);
     }
     .eyebrow{
-      display:inline-flex;align-items:center;gap:8px;
-      margin:0 0 20px;font-family:var(--mono);font-size:12px;letter-spacing:.01em;
-      color:var(--text2);
+      display:inline-flex;align-items:center;gap:8px;margin:0 0 20px;
+      font-family:var(--mono);font-size:12px;letter-spacing:.01em;color:var(--text2);
     }
-    .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+    .eyebrow .ok{color:var(--ok)}
     h1{
-      margin:0;font-size:clamp(40px,5.2vw,60px);line-height:1.06;
-      letter-spacing:-.025em;font-weight:500;max-width:16ch;
+      margin:0;font-size:clamp(40px,5.2vw,58px);line-height:1.06;
+      letter-spacing:-.03em;font-weight:500;max-width:16ch;
     }
-    .lede{
-      margin:24px 0 0;max-width:37rem;
-      font-size:18px;line-height:1.55;color:var(--text2);
-    }
+    .lede{margin:24px 0 0;max-width:37rem;font-size:18px;line-height:1.55;color:var(--text2)}
     .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
-    .meta{
-      margin:20px 0 0;font-family:var(--mono);font-size:12px;
-      color:var(--muted);letter-spacing:.01em;
-    }
-    .hero-visual{position:relative;justify-self:center;width:100%;max-width:320px}
+    .meta{margin:20px 0 0;font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.01em}
+
+    .hero-visual{position:relative;justify-self:center;width:100%;max-width:440px;padding:24px 0 48px}
     .device{
-      margin:0;padding:8px;border-radius:40px;
-      background:var(--raised);
-      border:1px solid var(--hairline-strong);
+      position:relative;z-index:2;margin:0 auto;max-width:300px;padding:8px;border-radius:40px;
+      background:var(--raised);border:1px solid var(--hairline-strong);
       box-shadow:0 32px 80px rgba(0,0,0,.5);
     }
-    .device img{
-      width:100%;height:auto;border-radius:32px;
-      aspect-ratio:755/1600;object-fit:cover;object-position:top center;
-    }
+    .device img{width:100%;height:auto;border-radius:32px;aspect-ratio:755/1600;object-fit:cover;object-position:top center}
     .device-sm{max-width:224px;padding:6px;border-radius:28px}
     .device-sm img{border-radius:22px}
-    .slot-chip{
-      position:absolute;left:-16px;bottom:36px;
-      display:inline-flex;align-items:center;gap:8px;
-      padding:8px 12px;border-radius:8px;
-      background:var(--card);border:1px solid var(--hairline-strong);
-      font-family:var(--mono);font-size:11.5px;color:var(--text2);
-      box-shadow:0 10px 28px rgba(0,0,0,.4);
-      white-space:nowrap;
+
+    /* Prism warp */
+    .prism{
+      position:absolute;z-index:0;right:-64px;top:8px;width:min(560px,128%);
+      pointer-events:none;opacity:.9;
     }
-    .slot-chip .slot{display:inline-grid;grid-auto-flow:column;gap:3px}
-    .slot-chip .slot i{width:8px;height:12px;border-radius:2px;background:var(--raised);border:1px solid var(--hairline-strong)}
-    .slot-chip .slot i.on{background:var(--accent);border-color:var(--accent)}
+    .prism svg{display:block;width:100%;height:auto;overflow:visible}
+    .prism-ray{transform-box:view-box;transform-origin:300px 248px;animation:warp 10s ease-in-out infinite alternate}
+    .prism-ray:nth-child(2){animation-duration:13s;animation-delay:-3s}
+    .prism-ray:nth-child(3){animation-duration:11s;animation-delay:-6s}
+    .prism-ray:nth-child(4){animation-duration:14s;animation-delay:-2s}
+    .prism-ray:nth-child(5){animation-duration:12s;animation-delay:-5s}
+    .prism-ray:nth-child(6){animation-duration:15s;animation-delay:-8s}
+
+    .hero-term{
+      position:absolute;z-index:3;left:-8px;bottom:8px;width:264px;
+      background:var(--card);border:1px solid var(--hairline-strong);border-radius:10px;
+      box-shadow:0 18px 44px rgba(0,0,0,.5);overflow:hidden;
+      font-family:var(--mono);font-size:11.5px;line-height:1.5;
+    }
+    .term-head{
+      display:flex;align-items:center;justify-content:space-between;gap:12px;
+      padding:8px 12px;border-bottom:1px solid var(--hairline);color:var(--muted);font-size:10.5px;
+    }
+    .term-head .term-state{color:var(--ok)}
+    .term-body{padding:10px 12px 12px;display:grid;gap:4px}
+    .term-body p{margin:0;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .term-body .tag{min-width:52px}
+    .term-body b{color:var(--text);font-weight:500}
+    .term-bar{display:block;height:3px;margin-top:6px;background:var(--raised);border-radius:2px;overflow:hidden}
+    .term-bar i{display:block;height:100%;background:var(--accent);opacity:.75;transform-origin:left center}
+
+    /* Terminal tags shared */
+    .tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.02em}
+    .tag.ok{color:var(--ok)}
+    .tag.wait{color:var(--warn)}
 
     /* Stats */
-    .stats{
-      display:grid;grid-template-columns:repeat(3,1fr);gap:32px;
-      padding-bottom:96px;
-    }
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;padding-bottom:88px}
     .stat{padding-top:20px;border-top:1px solid var(--hairline)}
-    .stat b{
-      display:block;font-size:32px;font-weight:500;line-height:1.1;
-      letter-spacing:-.02em;font-variant-numeric:tabular-nums;
-    }
+    .stat b{display:block;font-family:var(--mono);font-size:28px;font-weight:500;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
     .stat span{display:block;margin-top:6px;font-size:13px;color:var(--text2)}
 
     /* Sections */
-    .section{padding-top:96px;padding-bottom:96px}
+    .section{padding-top:88px;padding-bottom:88px}
     .section + .section{border-top:1px solid var(--hairline)}
     .section-head{max-width:44rem;margin-bottom:48px}
-    .section-kicker{
-      margin:0 0 12px;font-family:var(--mono);font-size:12px;color:var(--muted);
-      letter-spacing:.01em;
-    }
-    h2{
-      margin:0;font-size:clamp(28px,3.4vw,36px);line-height:1.15;
-      letter-spacing:-.02em;font-weight:500;
-    }
+    .kicker{margin:0 0 12px;font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.01em}
+    .kicker::before{content:"# ";color:var(--accent)}
+    h2{margin:0;font-size:clamp(28px,3.4vw,36px);line-height:1.15;letter-spacing:-.02em;font-weight:500}
     .section-head p{margin:16px 0 0;font-size:16px;line-height:1.6;color:var(--text2);max-width:38rem}
+    .section-lead{margin:16px 0 0;font-size:16px;line-height:1.6;color:var(--text2);max-width:36rem}
 
-    /* Steps */
-    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:32px}
-    .step{padding-top:20px;border-top:1px solid var(--hairline)}
-    .step .num{
-      font-family:var(--mono);font-size:12px;color:var(--accent);
-      letter-spacing:.04em;font-variant-numeric:tabular-nums;
-    }
-    .step h3{margin:12px 0 0;font-size:17px;font-weight:500;letter-spacing:-.01em}
+    /* How it works */
+    .how-grid{display:grid;grid-template-columns:1fr .92fr;gap:64px;align-items:start}
+    .steps{display:grid;gap:0}
+    .step{padding:20px 0;border-top:1px solid var(--hairline)}
+    .step:first-child{padding-top:0;border-top:0}
+    .step .num{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.04em;font-variant-numeric:tabular-nums}
+    .step h3{margin:10px 0 0;font-size:17px;font-weight:500;letter-spacing:-.01em}
     .step p{margin:8px 0 0;font-size:14px;line-height:1.6;color:var(--text2)}
-    .step code{
-      font-family:var(--mono);font-size:12.5px;color:var(--text);
-      background:var(--raised);padding:1px 5px;border-radius:4px;
+    .step code{font-size:12.5px;color:var(--text);background:var(--raised);padding:1px 5px;border-radius:4px}
+
+    .log-card{
+      background:var(--card);border:1px solid var(--hairline-strong);border-radius:12px;
+      overflow:hidden;font-family:var(--mono);
     }
+    .log-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 14px;border-bottom:1px solid var(--hairline);font-size:11px;color:var(--muted)}
+    .log-head .running{color:var(--warn)}
+    .log-body{padding:14px;display:grid;gap:7px;font-size:11.5px;line-height:1.5}
+    .log-line{display:grid;grid-template-columns:48px 118px 1fr;gap:10px;align-items:baseline;color:var(--text2);white-space:nowrap}
+    .log-line span:last-child{overflow:hidden;text-overflow:ellipsis}
+    .log-line b{color:var(--text);font-weight:500}
+    .log-line.dim{color:var(--muted)}
+    .log-foot{margin-top:4px;padding-top:10px;border-top:1px solid var(--hairline);color:var(--muted);font-size:11px;display:flex;justify-content:space-between;gap:12px}
+    .cursor{display:inline-block;width:7px;height:13px;background:var(--accent);vertical-align:-2px;opacity:.8}
+
+    /* Slots */
+    .slots-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:64px;align-items:center}
+    .slots-card{
+      background:var(--card);border:1px solid var(--hairline-strong);border-radius:12px;overflow:hidden;
+      font-family:var(--mono);
+    }
+    .slots-head{display:flex;justify-content:space-between;gap:16px;padding:10px 14px;border-bottom:1px solid var(--hairline);font-size:11px;color:var(--muted)}
+    .slots-body{padding:18px 14px 14px;display:grid;gap:14px}
+    .slot-row{display:grid;grid-template-columns:58px 1fr auto;gap:12px;align-items:center;font-size:11.5px}
+    .slot-key{color:var(--text2)}
+    .slot-bar{height:8px;border-radius:2px;background:var(--raised);overflow:hidden}
+    .slot-bar i{display:block;height:100%;width:100%;transform-origin:left center}
+    .slot-row.a .slot-bar i{background:var(--text2);opacity:.55}
+    .slot-row.b .slot-bar i{background:var(--accent)}
+    html.js .slot-row.b .slot-bar i{transform:scaleX(0)}
+    html.js .slots-card.in .slot-row.b .slot-bar i{transform:scaleX(1);transition:transform .9s var(--ease) .2s}
+    .slot-meta{color:var(--text2);white-space:nowrap}
+    .slots-foot{padding:10px 14px;border-top:1px solid var(--hairline);font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+    .slots-foot .active{color:var(--accent)}
+    .shell-details{margin-top:24px;border:1px solid var(--hairline);border-radius:10px;background:var(--card);overflow:hidden}
+    .shell-details summary{cursor:pointer;padding:12px 16px;font-family:var(--mono);font-size:12px;color:var(--text2);list-style:none}
+    .shell-details summary::-webkit-details-marker{display:none}
+    .shell-details summary::before{content:"+ ";color:var(--accent)}
+    .shell-details[open] summary::before{content:"- "}
+    .shell-details summary:hover{color:var(--text)}
+    .shell-details pre{margin:0;padding:0 16px 16px;overflow-x:auto;font-size:12px;line-height:1.6;color:var(--text2)}
+    .shell-details code{font-family:var(--mono)}
 
     /* Split sections */
     .split{display:grid;grid-template-columns:1fr .8fr;gap:64px;align-items:center}
+    .split > *{min-width:0}
     .split.visual-first{grid-template-columns:.8fr 1fr}
     .split .visual{justify-self:center;width:224px}
 
     /* Catalog */
-    .family-grid{
-      display:grid;grid-template-columns:1fr 1fr;gap:0 40px;
-      margin-top:32px;border-top:1px solid var(--hairline);
-    }
-    .family{
-      display:flex;align-items:baseline;justify-content:space-between;gap:16px;
-      padding:12px 0;border-bottom:1px solid var(--hairline);
-      font-size:14px;
-    }
-    .family .android{
-      font-family:var(--mono);font-size:12.5px;color:var(--muted);
-      font-variant-numeric:tabular-nums;white-space:nowrap;
-    }
+    .family-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 40px;margin-top:32px;border-top:1px solid var(--hairline)}
+    .family{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--hairline);font-size:14px;transition:background-color 150ms var(--ease)}
+    .family > span:first-child{transition:color 150ms var(--ease)}
+    .family:hover{background:rgba(232,236,243,.035)}
+    .family:hover > span:first-child{color:var(--text)}
+    .family .android{font-family:var(--mono);font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
     .family-note{margin:20px 0 0;font-size:13px;color:var(--muted)}
 
     /* Safety */
     .safety-grid{display:grid;grid-template-columns:1fr 1fr;gap:40px 56px}
     .safety-item{display:flex;gap:16px;align-items:flex-start}
-    .icon-box{
-      flex:none;display:grid;place-items:center;width:36px;height:36px;
-      border-radius:10px;background:var(--raised);border:1px solid var(--hairline);
-      color:var(--text2);
-    }
+    .icon-box{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--raised);border:1px solid var(--hairline);color:var(--text2)}
     .icon-box svg{width:18px;height:18px}
     .safety-item h3{margin:2px 0 0;font-size:16px;font-weight:500;letter-spacing:-.01em}
     .safety-item p{margin:8px 0 0;font-size:14px;line-height:1.6;color:var(--text2)}
@@ -246,20 +281,20 @@
     .req-list li{display:flex;gap:12px;align-items:flex-start;font-size:14.5px;line-height:1.55;color:var(--text2)}
     .req-list li svg{width:16px;height:16px;flex:none;margin-top:3px;color:var(--accent)}
     .req-list strong{color:var(--text);font-weight:500}
-    .note{
-      margin-top:24px;padding:16px 20px;border-radius:12px;
-      background:var(--card);border:1px solid var(--hairline);
-      font-size:13.5px;line-height:1.65;color:var(--text2);
-    }
+    .note{margin-top:24px;padding:16px 20px;border-radius:12px;background:var(--card);border:1px solid var(--hairline);font-size:13.5px;line-height:1.65;color:var(--text2)}
     .note b{color:var(--text);font-weight:500}
+    .spec-line{margin:24px 0 0;padding:12px 14px;border-radius:8px;border:1px solid var(--hairline);background:var(--card);font-family:var(--mono);font-size:11.5px;line-height:1.7;color:var(--muted);overflow-x:auto;white-space:nowrap}
+    .spec-line b{color:var(--text2);font-weight:500}
+
+    /* Easter egg */
+    .easter{display:grid;grid-template-columns:1fr auto;gap:48px;align-items:center}
+    .easter .visual{width:150px}
+    .easter .device-sm{max-width:150px;padding:5px;border-radius:22px}
+    .easter .device-sm img{border-radius:17px}
 
     /* CTA */
-    .cta-wrap{padding-bottom:96px}
-    .cta-band{
-      display:flex;align-items:center;justify-content:space-between;gap:32px;
-      padding:40px 48px;border-radius:16px;
-      background:var(--card);border:1px solid var(--hairline-strong);
-    }
+    .cta-wrap{padding-bottom:88px}
+    .cta-band{display:flex;align-items:center;justify-content:space-between;gap:32px;padding:40px 48px;border-radius:16px;background:var(--card);border:1px solid var(--hairline-strong)}
     .cta-band h2{font-size:clamp(24px,3vw,32px);max-width:22ch}
     .cta-band p{margin:12px 0 0;font-size:14px;color:var(--text2)}
     .cta-actions{display:flex;gap:12px;flex-wrap:wrap;flex:none}
@@ -272,14 +307,25 @@
     .footer-links{display:flex;flex-wrap:wrap;gap:20px;font-size:13px}
     .footer-links a{color:var(--text2);text-decoration:none;transition:color 150ms var(--ease)}
     .footer-links a:hover{color:var(--text)}
-    .footer-note{
-      width:100%;padding-top:24px;border-top:1px solid var(--hairline);
-      display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;
-      font-family:var(--mono);font-size:11.5px;color:var(--muted);
-    }
+    .footer-note{width:100%;padding-top:24px;border-top:1px solid var(--hairline);display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
 
-    /* Entrance: one short fade-and-rise on the hero only */
-    @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+    /* Prism theme for the one highlighted snippet */
+    .token.comment{color:var(--muted);font-style:normal}
+    .token.command,.token.function{color:var(--accent)}
+    .token.parameter,.token.string{color:#d9c48f}
+    .token.operator,.token.punctuation{color:var(--text2)}
+    .token.builtin{color:var(--ok)}
+
+    /* Motion */
+    @keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+    @keyframes logline{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+    @keyframes barfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+    @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+    @keyframes warp{
+      0%{transform:rotate(-.4deg) skewY(.4deg);opacity:.34}
+      50%{transform:rotate(.6deg) skewY(-.7deg);opacity:.52}
+      100%{transform:rotate(-.2deg) skewY(.9deg);opacity:.38}
+    }
     .hero-copy > *{animation:rise 420ms var(--ease) both}
     .hero-copy > *:nth-child(2){animation-delay:60ms}
     .hero-copy > *:nth-child(3){animation-delay:120ms}
@@ -287,25 +333,41 @@
     .hero-copy > *:nth-child(5){animation-delay:240ms}
     .hero-visual{animation:rise 500ms var(--ease) 120ms both}
 
+    .animate [data-print]{animation:logline .3s var(--ease) both;animation-delay:calc(var(--base,400ms) + var(--i,0) * 160ms)}
+    .animate [data-bar]{animation:barfill 1.4s var(--ease) .7s both}
+    html.js [data-play]:not(.animate) [data-print]{opacity:0}
+    .cursor-blink{animation:blink 1.2s steps(1,end) infinite}
+
+    .js [data-reveal]{opacity:0;transform:translateY(14px);transition:opacity .45s var(--ease),transform .45s var(--ease);transition-delay:var(--rd,0ms)}
+    .js [data-reveal].in{opacity:1;transform:none}
+
+    @media (max-width:980px){
+      .how-grid,.slots-grid{grid-template-columns:1fr;gap:40px}
+      .log-card{max-width:560px}
+    }
     @media (max-width:860px){
       .site-nav{display:none}
       .header-cta{display:none}
       .mobile-menu{display:block}
-      .hero{grid-template-columns:1fr;gap:48px;padding-top:64px;padding-bottom:64px}
-      .hero-visual{max-width:264px}
+      .hero{grid-template-columns:1fr;gap:40px;padding-top:64px;padding-bottom:56px}
+      .hero-visual{max-width:360px;padding-bottom:0}
+      .hero-term{position:static;width:100%;max-width:320px;margin:-8px auto 0}
+      .prism{right:-20%;top:0;width:130%;opacity:.55}
       .lede{font-size:17px}
       .stats{grid-template-columns:1fr;gap:0;padding-bottom:64px}
       .stat{padding:16px 0;border-top:1px solid var(--hairline)}
       .stat:first-child{padding-top:20px}
       .section{padding-top:64px;padding-bottom:64px}
-      .steps{grid-template-columns:1fr;gap:24px}
       .split,.split.visual-first{grid-template-columns:1fr;gap:40px}
       .split .visual{order:2}
       .safety-grid{grid-template-columns:1fr;gap:28px}
       .family-grid{grid-template-columns:1fr}
+      .easter{grid-template-columns:1fr;gap:28px}
+      .easter .visual{order:2;width:130px}
+      .easter .device-sm{max-width:130px}
       .cta-band{flex-direction:column;align-items:flex-start;padding:32px 24px}
       .cta-actions{width:100%}
-      .slot-chip{left:0}
+      .log-line{grid-template-columns:48px 104px 1fr}
     }
     @media (max-width:480px){
       .wrap{padding:0 20px}
@@ -315,14 +377,22 @@
       .cta-actions{flex-direction:column}
       .cta-actions .btn{width:100%}
       .device-sm{max-width:200px}
+      .slot-row{grid-template-columns:52px 1fr;gap:8px}
+      .slot-meta{grid-column:2;white-space:normal}
+      .log-line{grid-template-columns:46px 1fr;white-space:normal}
+      .log-line span:last-child{grid-column:2}
     }
     @media (prefers-reduced-motion:reduce){
       html{scroll-behavior:auto}
-      *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}
+      *,*::before,*::after{animation:none!important;transition:none!important}
+      .prism-ray{opacity:.36}
+      .js [data-reveal]{opacity:1;transform:none}
+      html.js [data-play]:not(.animate) [data-print]{opacity:1}
     }
   </style>
 </head>
 <body>
+<div class="scroll-progress" aria-hidden="true"><i></i></div>
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="site-header">
@@ -331,25 +401,24 @@
       <img class="brand-icon" src="assets/icon.png" width="28" height="28" alt="">
       <span>bDSU</span>
     </a>
-
     <nav class="site-nav" aria-label="Primary">
-      <a href="#how">How it works</a>
-      <a href="#catalog">Catalog</a>
-      <a href="#safety">Safety</a>
-      <a href="#requirements">Requirements</a>
+      <a href="#how"><span class="nav-i">[01]</span>How it works</a>
+      <a href="#slots"><span class="nav-i">[02]</span>Slots</a>
+      <a href="#catalog"><span class="nav-i">[03]</span>Catalog</a>
+      <a href="#safety"><span class="nav-i">[04]</span>Safety</a>
+      <a href="#requirements"><span class="nav-i">[05]</span>Requirements</a>
     </nav>
-
     <a class="btn btn-ghost header-cta" href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
       GitHub
     </a>
-
     <details class="mobile-menu">
       <summary aria-label="Open menu">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
       </summary>
       <nav aria-label="Mobile">
         <a href="#how">How it works</a>
+        <a href="#slots">Slots</a>
         <a href="#catalog">Catalog</a>
         <a href="#safety">Safety</a>
         <a href="#requirements">Requirements</a>
@@ -362,13 +431,13 @@
 <main id="main">
   <section class="hero wrap" id="top">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Dynamic System Updates</p>
+      <p class="eyebrow"><span class="ok">[ ok ]</span> dynamic system updates</p>
       <h1>Try a GSI without flashing your phone</h1>
       <p class="lede">bDSU picks a ROM from the built-in catalog or a local image, verifies its SHA-256, packages it, and hands it to Android's own Dynamic System Update installer. Reboot into the GSI, reboot back out — the stock system stays untouched.</p>
       <div class="hero-actions">
         <a class="btn btn-primary" href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">
           Get bDSU on GitHub
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
         </a>
         <a class="btn btn-secondary" href="https://github.com/ayzlol/bdsu-adb-dsu/releases" target="_blank" rel="noopener">Browse releases</a>
       </div>
@@ -376,52 +445,139 @@
     </div>
 
     <div class="hero-visual">
+      <div class="prism" aria-hidden="true">
+        <svg viewBox="0 0 560 420" fill="none">
+          <defs>
+            <linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#e8ecf3" stop-opacity="0"/>
+              <stop offset="1" stop-color="#e8ecf3" stop-opacity=".7"/>
+            </linearGradient>
+            <linearGradient id="spectrum" x1="0" y1="0" x2="1" y2=".35">
+              <stop offset="0" stop-color="#ff6b6b"/>
+              <stop offset=".25" stop-color="#ffd93d"/>
+              <stop offset=".5" stop-color="#6bcb77"/>
+              <stop offset=".75" stop-color="#4d96ff"/>
+              <stop offset="1" stop-color="#b983ff"/>
+            </linearGradient>
+          </defs>
+          <path d="M300 248 L560 104 L560 356 Z" fill="url(#spectrum)" opacity=".055"/>
+          <path d="M0 228 H206" stroke="url(#beam)" stroke-width="2"/>
+          <path d="M0 232 H200" stroke="#e8ecf3" stroke-opacity=".18" stroke-width="1"/>
+          <g>
+            <path class="prism-ray" d="M300 248 C 372 218, 452 174, 560 118" stroke="#ff6b6b" stroke-width="1.5"/>
+            <path class="prism-ray" d="M300 248 C 376 224, 456 192, 560 158" stroke="#ffd93d" stroke-width="1.5"/>
+            <path class="prism-ray" d="M300 248 C 380 232, 460 210, 560 202" stroke="#6bcb77" stroke-width="1.5"/>
+            <path class="prism-ray" d="M300 248 C 380 242, 460 240, 560 248" stroke="#4d96ff" stroke-width="1.5"/>
+            <path class="prism-ray" d="M300 248 C 380 252, 460 266, 560 296" stroke="#b983ff" stroke-width="1.5"/>
+            <path class="prism-ray" d="M300 248 C 376 258, 452 292, 560 342" stroke="#ff8fa3" stroke-width="1.2"/>
+          </g>
+          <path d="M250 146 L 334 300 L 166 300 Z" fill="#5ec8f0" fill-opacity=".035" stroke="#e8ecf3" stroke-opacity=".38" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M250 146 L 205 238" stroke="#e8ecf3" stroke-opacity=".22" stroke-width="1"/>
+        </svg>
+      </div>
+
       <figure class="device">
         <img src="assets/01-main-screen.jpg" width="755" height="1600" alt="bDSU main screen with root connected: the ROM downloader, the download folder, device information and a selected local system image" fetchpriority="high">
       </figure>
-      <div class="slot-chip" aria-hidden="true">
-        <span class="slot"><i class="on"></i><i></i></span>
-        dsu slot active · stock untouched
+
+      <div class="hero-term" aria-hidden="true">
+        <div class="term-head"><span>bdsu · session</span><span class="term-state">[ ready ]</span></div>
+        <div class="term-body animate">
+          <p data-print style="--i:0"><span class="tag ok">[ ok ]</span> stock slot <b>untouched</b></p>
+          <p data-print style="--i:1"><span class="tag ok">[ ok ]</span> second slot <b>available</b></p>
+          <p data-print style="--i:2"><span class="tag ok">[ ok ]</span> shell <b>shizuku | root</b></p>
+          <span class="term-bar" aria-hidden="true"><i data-bar></i></span>
+        </div>
       </div>
     </div>
   </section>
 
   <section class="stats wrap" aria-label="At a glance">
-    <div class="stat"><b>29</b><span>catalog builds across 11 ROM families</span></div>
-    <div class="stat"><b>~2 MB</b><span>the whole release APK</span></div>
-    <div class="stat"><b>10+</b><span>minimum Android version, API 29</span></div>
+    <div class="stat"><b data-count="29">29</b><span>catalog builds across 11 ROM families</span></div>
+    <div class="stat"><b data-count="64" data-suffix=" GB">64 GB</b><span>decompression guard on every image</span></div>
+    <div class="stat"><b data-count="10" data-suffix="+">10+</b><span>minimum Android version, API 29</span></div>
   </section>
 
   <section class="section wrap" id="how">
-    <div class="section-head">
-      <p class="section-kicker">How it works</p>
+    <div class="section-head" data-reveal>
+      <p class="kicker">how it works</p>
       <h2>Pick, verify, reboot</h2>
       <p>DSU is Android's own mechanism for booting a second system image next to the one already installed. bDSU handles the download, the checksum and the staging; the installer and the boot decision stay with Android.</p>
     </div>
-    <div class="steps">
-      <article class="step">
-        <span class="num">01</span>
-        <h3>Pick a build</h3>
-        <p>Choose one of 29 catalog builds across 11 ROM families, or open a local <code>.img</code>, <code>.img.xz</code> or <code>.img.gz</code> you already have.</p>
-      </article>
-      <article class="step">
-        <span class="num">02</span>
-        <h3>Verify and stage</h3>
-        <p>Catalog downloads are checked against their published SHA-256, then packaged for DSU. Every stage reports live progress — bytes, MB/s and an ETA.</p>
-      </article>
-      <article class="step">
-        <span class="num">03</span>
-        <h3>Reboot into it</h3>
-        <p>bDSU hands the image to the system DSU installer. You confirm Android's dialog — bDSU never reboots on its own — and the GSI runs in its own slot until you reboot back.</p>
-      </article>
+    <div class="how-grid">
+      <div class="steps">
+        <article class="step">
+          <span class="num">01</span>
+          <h3>Pick a build</h3>
+          <p>Choose one of 29 catalog builds across 11 ROM families, or open a local <code>.img</code>, <code>.img.xz</code> or <code>.img.gz</code> you already have.</p>
+        </article>
+        <article class="step">
+          <span class="num">02</span>
+          <h3>Verify and stage</h3>
+          <p>Catalog downloads are checked against their published SHA-256, then packaged for DSU. Every stage reports live progress — bytes, MB/s and an ETA.</p>
+        </article>
+        <article class="step">
+          <span class="num">03</span>
+          <h3>Reboot into it</h3>
+          <p>bDSU hands the image to the system DSU installer. You confirm Android's dialog — bDSU never reboots on its own — and the GSI runs in its own slot until you reboot back.</p>
+        </article>
+      </div>
+
+      <div class="log-card" data-play data-reveal style="--base:100ms" aria-label="A typical install, stage by stage">
+        <div class="log-head"><span>bdsu · install log</span><span class="running">[ running ]</span></div>
+        <div class="log-body">
+          <div class="log-line" data-print style="--i:0"><span class="tag ok">[ ok ]</span><span>build selected</span><span>LineageOS · Android 16</span></div>
+          <div class="log-line" data-print style="--i:1"><span class="tag ok">[ ok ]</span><span>sha256 verified</span><span>downloaded asset</span></div>
+          <div class="log-line" data-print style="--i:2"><span class="tag ok">[ ok ]</span><span>staged for DSU</span><span>slot_b</span></div>
+          <div class="log-line" data-print style="--i:3"><span class="tag ok">[ ok ]</span><span>sha256 verified</span><span>pre-install</span></div>
+          <div class="log-line dim" data-print style="--i:6"><span class="tag wait">[ .. ]</span><span>waiting</span><span>Android's own confirmation</span></div>
+          <span class="term-bar" aria-hidden="true"><i data-bar></i></span>
+          <div class="log-foot"><span>no silent reboot</span><span class="cursor cursor-blink" aria-hidden="true"></span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="slots">
+    <div class="slots-grid">
+      <div>
+        <p class="kicker">slots</p>
+        <h2>Two systems, one phone</h2>
+        <p class="section-lead">Android keeps a spare system slot. DSU boots a second image there, next to the one you already run, so nothing on your stock install is overwritten. Reboot back and it is as if nothing happened.</p>
+
+        <details class="shell-details">
+          <summary>The shell underneath</summary>
+          <pre><code class="language-bash"># Shizuku first; root only when Shizuku is unavailable
+# root backend: a plain su shell, no manager-specific flags
+su -c 'id -u'
+# 0</code></pre>
+        </details>
+      </div>
+
+      <div class="slots-card" data-reveal>
+        <div class="slots-head"><span>dsu · slots</span><span>a/b · dynamic</span></div>
+        <div class="slots-body">
+          <div class="slot-row a">
+            <span class="slot-key">slot_a</span>
+            <span class="slot-bar"><i></i></span>
+            <span class="slot-meta"><span class="tag ok">[ ok ]</span> stock · active</span>
+          </div>
+          <div class="slot-row b">
+            <span class="slot-key">slot_b</span>
+            <span class="slot-bar"><i></i></span>
+            <span class="slot-meta"><span class="tag ok">[ ok ]</span> GSI · DSU</span>
+          </div>
+        </div>
+        <div class="slots-foot"><span>reboot <span class="active">→</span> back to slot_a</span><span>stock system untouched</span></div>
+      </div>
     </div>
   </section>
 
   <section class="section wrap split" id="catalog">
     <div>
-      <p class="section-kicker">Catalog</p>
+      <p class="kicker">catalog</p>
       <h2>29 builds, each with a published digest</h2>
-      <p style="margin:16px 0 0;font-size:16px;line-height:1.6;color:var(--text2);max-width:36rem">The built-in catalog spans 11 ROM families. Every entry carries the exact byte size and SHA-256 of the upstream release asset, and downloads are limited to HTTPS GitHub release URLs. The app shows the source URL and full digest for each build.</p>
+      <p class="section-lead">The built-in catalog spans 11 ROM families. Every entry carries the exact byte size and SHA-256 of the upstream release asset, and downloads are limited to HTTPS GitHub release URLs. The app shows the source URL and full digest for each build.</p>
       <div class="family-grid" aria-label="ROM families in the catalog">
         <div class="family"><span>AOSP</span><span class="android">Android 15 · 16</span></div>
         <div class="family"><span>ArrowOS</span><span class="android">Android 13</span></div>
@@ -439,18 +595,18 @@
     </div>
     <div class="visual">
       <figure class="device device-sm">
-        <img src="assets/02-gsi-rom-catalog.jpg" width="757" height="1600" alt="The GSI ROM catalog in bDSU, listing 29 builds across 11 ROM families">
+        <img src="assets/02-gsi-rom-catalog.jpg" width="448" height="947" alt="The GSI ROM catalog in bDSU, listing 29 builds across 11 ROM families" loading="lazy">
       </figure>
     </div>
   </section>
 
   <section class="section wrap" id="safety">
-    <div class="section-head">
-      <p class="section-kicker">Safety</p>
+    <div class="section-head" data-reveal>
+      <p class="kicker">safety</p>
       <h2>Fail closed, then leave the rest to Android</h2>
       <p>A DSU install can fail. It should never quietly boot something you did not ask for.</p>
     </div>
-    <div class="safety-grid">
+    <div class="safety-grid" data-reveal>
       <div class="safety-item">
         <span class="icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></span>
         <div>
@@ -485,37 +641,38 @@
   <section class="section wrap split visual-first" id="requirements">
     <div class="visual">
       <figure class="device device-sm">
-        <img src="assets/03-settings.jpg" width="720" height="1600" alt="bDSU settings: version 1.5.0, optional root, staged-image cleanup, Wi-Fi-only downloads and Use phone colors">
+        <img src="assets/03-settings.jpg" width="448" height="996" alt="bDSU settings: version 1.5.0, optional root, staged-image cleanup, Wi-Fi-only downloads and Use phone colors" loading="lazy">
       </figure>
     </div>
     <div>
-      <p class="section-kicker">Requirements</p>
+      <p class="kicker">requirements</p>
       <h2>What your phone needs</h2>
       <ul class="req-list">
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Android 10 or newer</strong> — DSU is available from API 29.</span></li>
-        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Shizuku or root</strong> — use the GitHub build of Shizuku, or a device already rooted with Magisk, KernelSU or APatch. bDSU falls back to Shizuku when root is unavailable.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Shizuku or root</strong> — Shizuku running with permission granted, or a device already rooted with Magisk, KernelSU or APatch. bDSU falls back to Shizuku when root is unavailable.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>An unlocked bootloader</strong> — required by DSU itself; bDSU cannot bypass it.</span></li>
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Enough free space</strong> — for the staged image and the userdata image.</span></li>
       </ul>
+      <p class="spec-line"><b>minSdk</b> 29 · <b>shell</b> shizuku | su · <b>bootloader</b> unlocked · <b>userdata</b> persistent | temporary</p>
       <p class="note"><b>Worth knowing.</b> Downloads are Wi-Fi-only by default, and userdata can be persistent or temporary per install. On Android 12 and up, Use phone colors follows your Material You palette. Optional root (Magisk, KernelSU, APatch) is supported and falls back to Shizuku automatically when root is missing or denied.</p>
     </div>
   </section>
 
-  <section class="section wrap split" id="extra">
+  <section class="section wrap easter" id="extra">
     <div>
-      <p class="section-kicker">One more thing</p>
+      <p class="kicker">one more thing</p>
       <h2>There is a small extra in Settings</h2>
-      <p style="margin:16px 0 0;font-size:16px;line-height:1.6;color:var(--text2);max-width:36rem">Four taps on the "bDSU version" row. That is all we are saying.</p>
+      <p class="section-lead">Four taps on the “bDSU version” row. That is all we are saying.</p>
     </div>
     <div class="visual">
       <figure class="device device-sm">
-        <img src="assets/04-easter-egg.jpg" width="753" height="1600" alt="The hidden bDSU overlay after four taps on the version row">
+        <img src="assets/04-easter-egg.jpg" width="448" height="952" alt="The hidden bDSU overlay after four taps on the version row" loading="lazy">
       </figure>
     </div>
   </section>
 
   <div class="cta-wrap wrap">
-    <section class="cta-band" aria-label="Download">
+    <section class="cta-band" aria-label="Download" data-reveal>
       <div>
         <h2>Pick a build and reboot into it</h2>
         <p>Free, open source under GPL-3.0-or-later. The latest release is v1.5.0.</p>
@@ -547,5 +704,82 @@
     </div>
   </div>
 </footer>
+
+<script src="assets/vendor/prism.min.js" defer></script>
+<script src="assets/vendor/prism-bash.min.js" defer></script>
+<script>
+  (function () {
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var items = document.querySelectorAll('[data-reveal]');
+    var plays = document.querySelectorAll('[data-play]');
+    var counts = document.querySelectorAll('[data-count]');
+
+    function countUp(el) {
+      var target = parseFloat(el.getAttribute('data-count'));
+      var suffix = el.getAttribute('data-suffix') || '';
+      var duration = 800;
+      var start = null;
+      el.textContent = '0' + suffix;
+      function frame(now) {
+        if (start === null) start = now;
+        var t = Math.min(1, (now - start) / duration);
+        var eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = Math.round(target * eased) + suffix;
+        if (t < 1) window.requestAnimationFrame(frame);
+      }
+      window.requestAnimationFrame(frame);
+    }
+
+    function settle() {
+      items.forEach(function (el) { el.classList.add('in'); });
+      plays.forEach(function (el) { el.classList.add('animate'); });
+    }
+
+    try {
+      if ('IntersectionObserver' in window && !reduced) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (!entry.isIntersecting) return;
+            var el = entry.target;
+            el.classList.add('in');
+            if (el.hasAttribute('data-play')) el.classList.add('animate');
+            if (el.hasAttribute('data-count')) countUp(el);
+            io.unobserve(el);
+          });
+        }, { threshold: 0.15, rootMargin: '0px 0px -40px' });
+        items.forEach(function (el) { io.observe(el); });
+        plays.forEach(function (el) { if (!el.hasAttribute('data-reveal')) io.observe(el); });
+        counts.forEach(function (el) { io.observe(el); });
+      } else {
+        settle();
+      }
+    } catch (e) { settle(); }
+
+    var progress = document.querySelector('.scroll-progress i');
+    if (progress) {
+      var ticking = false;
+      var update = function () {
+        var max = document.documentElement.scrollHeight - window.innerHeight;
+        progress.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, window.scrollY / max) : 0) + ')';
+        ticking = false;
+      };
+      window.addEventListener('scroll', function () {
+        if (!ticking) { ticking = true; window.requestAnimationFrame(update); }
+      }, { passive: true });
+      update();
+    }
+
+    var menu = document.querySelector('.mobile-menu');
+    if (menu) {
+      document.addEventListener('click', function (event) {
+        if (menu.open && !menu.contains(event.target)) menu.removeAttribute('open');
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', function () {
+      if (window.Prism) window.Prism.highlightAll();
+    });
+  })();
+</script>
 </body>
 </html>
