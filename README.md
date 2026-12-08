@@ -2,6 +2,8 @@
 
 > 💡 **Note:** Downloads include automatic **hash verification** to guarantee file integrity!
 
+**Website:** [bdsu.work.gd](https://bdsu.work.gd)
+
 ## Screenshots
 
 Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
@@ -36,8 +38,8 @@ More detail in [`screenshots/README.md`](screenshots/README.md).
 * **Easter egg in About/version row.**  
   Tap the **bDSU version** row in Settings **four times within 1.5 seconds** to reveal a hidden cat photo overlay. Tap anywhere to dismiss. The overlay auto-dismisses after 5 seconds. Purely for fun — no Windows photo, no trash.
 
-* **Marketing website (`website/`).**  
-  A standalone, dependency-free HTML landing page at `website/index.html` built with the `unslop` design process. Includes real app screenshots, the ROM family catalog table, safety/requirements sections, and a GitHub link. Uses the real app icon for favicon/header/footer. Open `website/index.html` in any browser — no build step required.
+* **Marketing website.**  
+  Live at **[bdsu.work.gd](https://bdsu.work.gd)** — a standalone, dependency-free HTML landing page (source in `website/`, no build step). Includes the real app screenshots, the ROM family catalog, safety/requirements sections, an easter-egg preview, the full favicon and web-manifest set, and a GitHub link.
 
 #### 🛡️ Reliability & Correctness Fixes
 
