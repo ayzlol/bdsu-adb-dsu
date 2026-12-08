@@ -36,7 +36,7 @@ More detail in [`screenshots/README.md`](screenshots/README.md).
   – "Checking for root…" while a probe is running
 
 * **Easter egg in About/version row.**  
-  Tap the **bDSU version** row in Settings **four times within 1.5 seconds** to reveal a hidden cat photo overlay. Tap anywhere to dismiss. The overlay auto-dismisses after 5 seconds. Purely for fun — no Windows photo, no trash.
+  Tap the **bDSU version** row in Settings **four times within 1.5 seconds** to reveal a hidden cat photo overlay. Tap anywhere to dismiss. The overlay auto-dismisses after 5 seconds. Purely for fun
 
 * **Marketing website.**  
   Live at **[bdsu.work.gd](https://bdsu.work.gd)** — a standalone, dependency-free HTML landing page (source in `website/`, no build step). Includes the real app screenshots, the ROM family catalog, safety/requirements sections, an easter-egg preview, the full favicon and web-manifest set, and a GitHub link.
