@@ -6,7 +6,7 @@
 
 ## Screenshots
 
-Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
+Screens Captured on a Xiaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
 
 | Main screen | GSI ROM catalog |
 |---|---|
