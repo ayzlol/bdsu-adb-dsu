@@ -4,9 +4,15 @@
 
 ## Screenshots
 
-| Main screen | GSI ROM catalog | Settings |
-|---|---|---|
-| <img src="screenshots/01-main-screen.jpg" width="240" alt="bDSU main screen"> | <img src="screenshots/02-gsi-rom-catalog.jpg" width="240" alt="bDSU GSI ROM catalog"> | <img src="screenshots/03-settings.jpg" width="240" alt="bDSU settings"> |
+Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
+
+| Main screen | GSI ROM catalog |
+|---|---|
+| <img src="screenshots/01-main-screen.jpg" width="240" alt="bDSU main screen with root connected"> | <img src="screenshots/02-gsi-rom-catalog.jpg" width="240" alt="bDSU GSI ROM catalog"> |
+
+| Settings | Easter egg |
+|---|---|
+| <img src="screenshots/03-settings.jpg" width="240" alt="bDSU settings showing version 1.5.0 and optional root"> | <img src="screenshots/04-easter-egg.jpg" width="240" alt="bDSU hidden easter egg overlay"> |
 
 More detail in [`screenshots/README.md`](screenshots/README.md).
 
