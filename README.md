@@ -26,24 +26,24 @@ More detail in [`screenshots/README.md`](screenshots/README.md).
 * **Real failure detection.** After launching, bDSU watches `gsid` for a genuine `Permission denied`/`EACCES` on this exact payload instead of trusting `am`'s exit code.
 * **Automatic backend retry.** If a launch fails, bDSU retries once through the other backend (root ↔ Shizuku) and reuses the already-verified package.
 
-#### 🗂️ Remote ROM catalog
+#### Remote ROM catalog
 
 * The catalog is now fetched from `https://ayzlol.github.io/bdsu-adb-dsu/catalog.json` with ETag caching, so new GSIs appear without an APK update.
 * Every entry is validated before use: HTTPS `github.com/.../releases/download/...` only, a real 64-hex SHA-256, a positive byte size, and non-empty family/version/Android/architecture. Invalid entries are dropped, never installed.
 * 64 KB body cap, 200-entry cap, last-good cache fallback, and the baked-in list when offline.
 * New **Refresh ROM list** row shows whether the catalog is remote or built-in.
 
-#### 🌀 You're running a GSI
+#### You're running a GSI
 
 * bDSU detects `ro.gsid.image_running` and shows a **You're running a GSI** card naming the build it launched.
 * Explains that nothing was flashed and one reboot returns to stock, with a **Reboot to stock** action and confirmation.
 * Automatically cleans up staged images and old packages after the DSU boots.
 
-#### 🤖 Android 17 entries
+####  Android 17 entries
 
 * Added the verified **LineageOS 24.0 (Android 17)** Vanilla and GApps builds, with the exact byte sizes and SHA-256 values published on the upstream release.
 
-#### 🎨 Three themes (colours only)
+####  Three themes (colours only)
 
 * **Material You** (default on Android 12+), **MIUIX** (HyperOS-style white/ink + HyperOS blue), and **Frosted** (translucent panels over a blurred wash).
 * On Android 10–11, or with **Use phone colors** off, the fallback is a neutral **gray-white paper** palette (`#FAFAFA`/`#1C1B1F`, muted slate-blue accent) instead of the old neon blue.
@@ -51,7 +51,7 @@ More detail in [`screenshots/README.md`](screenshots/README.md).
 
 ### What's new in 1.5.0
 
-#### ✨ New Features
+#### New Features
 
 * **Optional root support (all root managers).**  
   bDSU can now use a normal `su` shell instead of Shizuku. Magisk, KernelSU and APatch are all supported through the same generic `su -c` contract — no manager-specific flags or private APIs. The **Use root when available** switch in Settings defaults to **on**, but `su` is **never probed at app startup**. The probe runs only when you enable the switch or when you tap **Install into DSU** with the switch on. If root is missing, denied, or times out (3 s watchdog), bDSU silently falls back to Shizuku — the app keeps working exactly as before.
@@ -69,7 +69,7 @@ More detail in [`screenshots/README.md`](screenshots/README.md).
 * **Easter egg in About/version row.**  
   Tap the **bDSU version** row in Settings **four times within 1.5 seconds** to reveal a hidden cat photo overlay. Tap anywhere to dismiss. The overlay auto-dismisses after 5 seconds. Purely for fun
 
-#### 🛡️ Reliability & Correctness Fixes
+#### Reliability & Correctness Fixes
 
 * **Staged-image cleanup now covers SD card.**  
   Raw `.img` files staged on **both** internal storage and the removable SD card (when "Use SD card for DSU staging" is enabled) are now scanned and cleaned. The `stagedImageFiles()` function iterates `context.getExternalFilesDirs(DIRECTORY_DOWNLOADS)` instead of only the first directory.
@@ -104,7 +104,7 @@ More detail in [`screenshots/README.md`](screenshots/README.md).
 * **Switch probe `finally` block.**  
   The Settings root-switch probe now resets `rootBusy = false` in a `finally` block — rotation or process death while the `su` dialog is up can never wedge the toggle.
 
-#### 🔧 Internal Improvements
+#### Internal Improvements
 
 * **Shell abstraction.**  
   New `ShellMode` enum (`ROOT` / `SHIZUKU`), `Backend` interface with `ShizukuBackend` (reflective `Shizuku.newProcess`) and `RootBackend` (`ProcessBuilder("su", "-c", script)`), single `probeRoot()`, `ensureReady()`, `ready()`, `run()` entry points. All existing call sites (`Shell.run`, `Shell.copyToFile`, etc.) now route through the selected backend automatically.
