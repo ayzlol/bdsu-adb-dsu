@@ -36,8 +36,10 @@
  * bDSU sideloads a GSI ("generic system image") into Android's DSU ("dynamic
  * system update") pipeline without touching the running system. The steps:
  *
- *  1) CATALOG        — [romCatalog]: 29 hand-vetted GSI builds with exact byte
- *                      sizes + SHA-256 digests. Nothing else is downloadable.
+ *  1) CATALOG        — [romCatalog]: 31 hand-vetted GSI builds with exact byte
+ *                      sizes + SHA-256 digests, refreshed at runtime from the
+ *                      pinned website catalog (validated, ETag-cached). Nothing
+ *                      else is downloadable.
  *  2) DOWNLOAD       — Android DownloadManager does a background download into
  *                      app-private external storage (Wi-Fi-only by default).
  *                      On completion the file's size and SHA-256 are verified
@@ -185,6 +187,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
@@ -270,6 +274,12 @@ private val romCatalog = listOf(
     RomOption("AOSP", "16.0 • 2025-06-25 • GApps", "Android 16", "arm64-ab", 1530400108L, "https://github.com/ponces/treble_aosp/releases/download/v2025.06.25/aosp-arm64-ab-gapps-16.0-20250625.img.xz", "dec9b30e5419548731bb3f796a1a62a0838b49801cf1060571fd7535d8ec0a40"),
     RomOption("AOSP", "15.0 • 2025-05-13 • Vanilla", "Android 15", "arm64-ab", 858600692L, "https://github.com/ponces/treble_aosp/releases/download/v2025.05.13/aosp-arm64-ab-vanilla-15.0-20250513.img.xz", "031db8beea9333843a0e1ff5e702d385e33d63d015091b4cc1a1260f4d2e8aaa"),
     RomOption("AOSP", "15.0 • 2025-05-13 • GApps", "Android 15", "arm64-ab", 1488840956L, "https://github.com/ponces/treble_aosp/releases/download/v2025.05.13/aosp-arm64-ab-gapps-15.0-20250513.img.xz", "a74775acbb9bc91d7f9ef13c4691865bcc37d9bf249c2538dbeec82a13657fa0"),
+    // 1.6.0 additions — Android 17. No pure-AOSP Android 17 GSI is published yet
+    // (ponces/treble_aosp is still 16.0), so these are the verified LineageOS
+    // 24.0 pair: same repo, same tag, both sizes and SHA-256 values come from
+    // GitHub's release-asset metadata rather than a re-hash.
+    RomOption("LineageOS", "24.0 • 2026-11-04 • Vanilla", "Android 17", "arm64-ab", 1103247616L, "https://github.com/eyzner/LineageOS-GSI/releases/download/lineage-24.0-20261104/LINEAGEOS24-VANILLA-EROFS.img.xz", "74421e2d5e7b6a42d5a9d14af4336ee8e1a342de7e38884eac567ece69e4bcc2"),
+    RomOption("LineageOS", "24.0 • 2026-11-04 • GApps", "Android 17", "arm64-ab", 1443798796L, "https://github.com/eyzner/LineageOS-GSI/releases/download/lineage-24.0-20261104/LINEAGEOS24-GAPPS-EROFS.img.xz", "79bf077ea55f083a78cfd182cc9148bb9a222a00f1cb6de96354974264f82bc3"),
     RomOption("DerpFest", "14.0 • 2024-02-12 • Full", "Android 14", "arm64-bgN", 1819159984L, "https://github.com/KoysX/treble_DerpFest_GSI/releases/download/v2024.02.12/DerpFest-arm64_bgN-14.0-unofficial-20240212.img.xz", "868a2dc0d7e7fb5ea1ebd1b11d7755a2d4af82c74fbfd1c9f92a12b3294963e8"),
     RomOption("DerpFest", "14.0 • 2024-02-12 • Mini", "Android 14", "arm64-bgN", 1625299652L, "https://github.com/KoysX/treble_DerpFest_GSI/releases/download/v2024.02.12/DerpFest-arm64_bgN-mini-14.0-unofficial-20240212.img.xz", "483bb325b01b5cd9ef0e43ef926754417d601fbffec9da6087792380dba6e0d8"),
     RomOption("DerpFest", "14.0 • 2024-02-12 • Pico", "Android 14", "arm64-bgN", 1472843916L, "https://github.com/KoysX/treble_DerpFest_GSI/releases/download/v2024.02.12/DerpFest-arm64_bgN-pico-14.0-unofficial-20240212.img.xz", "286734dd459adea5b0566bbbc6c14f95b30f17ae1023c913d1dddcd671c13595"),
@@ -303,6 +313,165 @@ private val romCatalog = listOf(
     RomOption("DerpFest", "16.2 • 2026-07-19 • GApps", "Android 16", "arm64-ab", 1703385244L, "https://github.com/Doze-off/Derpfest_treble/releases/download/2026-07-19/Derpfest-16.2-GSI_treble_arm64-ab-GAPPS-Official-20260719.img.xz", "fa3fa6b463a2caeec319d30dacab052e00270e16aafb1ec6edd1906eaaf79ce0"),
     RomOption("DerpFest", "16.2 • 2026-07-19 • GApps EROFS", "Android 16", "arm64-ab", 2027535448L, "https://github.com/Doze-off/Derpfest_treble/releases/download/2026-07-19/Derpfest-16.2-GSI_treble_arm64-ab-GAPPS-EROFS-Official-20260719.img.xz", "3d92c4fcfcbec6299560027948019b45b4b0fb504f6a24281b9b8f5d857331e5"),
 ).sortedWith(compareBy<RomOption> { it.family }.thenByDescending { it.version })
+
+// ── Remote ROM catalog ───────────────────────────────────────────────────────
+// The list above is the offline fallback. At runtime bDSU tries the pinned
+// catalog on the project site first (same trust model as the update checker),
+// validates every entry, and keeps the last good copy, so new GSIs appear
+// without an APK update.
+private const val CATALOG_URL = "https://ayzlol.github.io/bdsu-adb-dsu/catalog.json"
+private const val PREF_CATALOG_ETAG = "catalog_etag"
+private const val PREF_CATALOG_JSON = "catalog_json"
+private const val PREF_CATALOG_CHECKED_AT = "catalog_checked_at"
+private const val PREF_LAST_GSI_NAME = "last_gsi_name"
+private const val PREF_LAST_GSI_AT = "last_gsi_at"
+private const val PREF_THEME_STYLE = "theme_style"
+private const val CATALOG_MAX_BYTES = 64 * 1024
+private const val CATALOG_MAX_ENTRIES = 200
+
+private fun catalogPrefs(context: Context) =
+    context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+
+/** Colour/style presets. They only change the Material colour scheme (and, for
+ *  Frosted, a translucent backdrop); the layout and menus stay identical. */
+private enum class ThemeStyle(val prefValue: String, val label: String) {
+    MATERIAL_YOU("material_you", "Material You"),
+    MIUIX("miuix", "MIUIX"),
+    FROSTED("frosted", "Frosted");
+
+    companion object {
+        fun fromPref(value: String?): ThemeStyle =
+            values().firstOrNull { it.prefValue == value } ?: MATERIAL_YOU
+    }
+}
+
+/** Parse and validate a catalog document. Returns null when the document is not
+ *  a v1 catalog; an individual invalid entry is dropped, never trusted. */
+private fun parseCatalogDocument(raw: String): List<RomOption>? = runCatching {
+    val root = org.json.JSONObject(raw)
+    if (root.optInt("schema", 0) != 1) return@runCatching null
+    val array = root.optJSONArray("roms") ?: return@runCatching null
+    val out = ArrayList<RomOption>()
+    val limit = minOf(array.length(), CATALOG_MAX_ENTRIES)
+    for (i in 0 until limit) {
+        val item = array.optJSONObject(i) ?: continue
+        val family = item.optString("family").trim()
+        val version = item.optString("version").trim()
+        val android = item.optString("android").trim()
+        val arch = item.optString("arch").trim()
+        val size = item.optLong("size", 0L)
+        val url = item.optString("url").trim()
+        val sha = item.optString("sha256").trim().lowercase(Locale.US)
+        if (family.isEmpty() || version.isEmpty() || android.isEmpty() || arch.isEmpty()) continue
+        // Fail closed: the updater is data-only, so every entry must look exactly
+        // like a GitHub release download with a real 64-hex digest.
+        if (size <= 0L || !isAllowedRomUrl(url) || !isValidSha256Hex(sha)) continue
+        out.add(RomOption(family, version, android, arch, size, url, sha))
+    }
+    out
+}.getOrNull()
+
+private fun readLimitedBytes(input: java.io.InputStream, max: Int): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+        val read = input.read(buf)
+        if (read < 0) break
+        total += read
+        if (total > max) return null
+        out.write(buf, 0, read)
+    }
+    return out.toByteArray()
+}
+
+private object RomCatalogStore {
+    /** Last good remote catalog, or the baked-in list when none was ever fetched. */
+    fun load(context: Context): List<RomOption> =
+        catalogPrefs(context).getString(PREF_CATALOG_JSON, null)
+            ?.let { parseCatalogDocument(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?: romCatalog
+
+    fun isRemote(context: Context): Boolean =
+        catalogPrefs(context).getString(PREF_CATALOG_JSON, null) != null
+
+    /** Conditional GET with ETag caching, mirroring the update checker. Any
+     *  failure keeps the previous catalog so the app never loses its list. */
+    suspend fun refresh(context: Context): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val prefs = catalogPrefs(context)
+        val conn = try {
+            (java.net.URL(CATALOG_URL).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "bDSU")
+                prefs.getString(PREF_CATALOG_ETAG, null)?.let { setRequestProperty("If-None-Match", it) }
+            }
+        } catch (e: Exception) {
+            return@withContext false to (e.message ?: "network error")
+        }
+        try {
+            when (val code = conn.responseCode) {
+                java.net.HttpURLConnection.HTTP_NOT_MODIFIED -> true to "up to date"
+                java.net.HttpURLConnection.HTTP_OK -> {
+                    val bytes = conn.inputStream.use { readLimitedBytes(it, CATALOG_MAX_BYTES) }
+                        ?: return@withContext false to "catalog is too large"
+                    val text = String(bytes, Charsets.UTF_8)
+                    val parsed = parseCatalogDocument(text)
+                    if (parsed.isNullOrEmpty()) return@withContext false to "catalog could not be parsed"
+                    prefs.edit()
+                        .putString(PREF_CATALOG_JSON, text)
+                        .putLong(PREF_CATALOG_CHECKED_AT, System.currentTimeMillis())
+                        .apply()
+                    conn.getHeaderField("ETag")?.let { prefs.edit().putString(PREF_CATALOG_ETAG, it).apply() }
+                    true to "${parsed.size} ROMs"
+                }
+                else -> false to "HTTP $code"
+            }
+        } catch (e: Exception) {
+            false to (e.message ?: "network error")
+        } finally {
+            runCatching { conn.disconnect() }
+        }
+    }
+}
+
+// ── "You're running a GSI" ──────────────────────────────────────────────────
+/** True while the device is booted into a Dynamic System Update. */
+private fun isGsiRunning(): Boolean =
+    readSystemProperty("ro.gsid.image_running")?.equals("true", ignoreCase = true) == true
+
+private fun lastGsiName(context: Context): String? =
+    catalogPrefs(context).getString(PREF_LAST_GSI_NAME, null)?.takeIf { it.isNotBlank() }
+
+/** After a DSU boot the staged payloads are dead weight: the running system has
+ *  its own copy. Delete app-staged images and leftover gzip packages older than
+ *  6 hours. Skip cleanup if an install is in progress so we don't delete a live
+ *  payload the installer is still reading. */
+private suspend fun cleanupAfterGsiBoot(context: Context) = withContext(Dispatchers.IO) {
+    // Guard against an in-progress install that might still be staging its payload.
+    if (BdsuEngine.state.value.running) return@withContext
+    // App-specific staged .img files (internal + SD card), keep anything ≤ 6 h old.
+    runCatching {
+        stagedImageFiles(context, 6L * 60L * 60L * 1000L).forEach { file ->
+            runCatching { if (file.delete()) Log.i("bDSU", "Removed staged image after GSI boot: ${file.name}") }
+        }
+    }
+    // Public Downloads dsu-stage-* files, keep anything ≤ 6 h old.
+    runCatching {
+        val cutoff = System.currentTimeMillis() - 6L * 60L * 60L * 1000L
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            .listFiles()
+            ?.filter { it.isFile && it.name.startsWith("dsu-stage-") && it.lastModified() < cutoff }
+            ?.forEach { runCatching { it.delete() } }
+    }
+    // /data/local/tmp dsu-stage-*.img.gz, keep anything ≤ 6 h old. Runs under
+    // whichever backend is ready (root or Shizuku); never probes at startup.
+    if (Shell.ready()) {
+        runCatching { Shell.run("find /data/local/tmp -maxdepth 1 -name 'dsu-stage-*.img.gz' -mmin +360 -delete 2>/dev/null || true") }
+    }
+}
 
 private data class DeviceProfile(
     val model: String,
@@ -443,7 +612,27 @@ private object Shell {
 
     fun isRootActive(): Boolean = mode == ShellMode.ROOT
 
+    fun activeMode(): ShellMode? = mode
+
     fun setMode(newMode: ShellMode) { mode = newMode }
+
+    /** Switch to the other backend for one retry when it is actually usable.
+     *  Root -> Shizuku only needs a live binder; Shizuku -> Root only probes
+     *  when the user already enabled root, so no surprise dialog appears for
+     *  someone who never opted in. Returns the original mode on success so the
+     *  caller can restore it, or null if no switch happened. */
+    suspend fun switchBackendForRetry(context: Context): ShellMode? {
+        val current = mode ?: return null
+        val other = if (current == ShellMode.ROOT) ShellMode.SHIZUKU else ShellMode.ROOT
+        val usable = when (other) {
+            ShellMode.SHIZUKU -> status(context) == ShizukuStatus.READY
+            ShellMode.ROOT -> rootEnabled(context) && probeRoot()
+        }
+        if (!usable) return null
+        Log.w("bDSU", "Retrying privileged command with ${other.name.lowercase(Locale.US)}")
+        mode = other
+        return current // original mode; caller restores if retry fails
+    }
 
     private fun backend(): Backend = if (mode == ShellMode.ROOT) RootBackend else ShizukuBackend
 
@@ -1201,12 +1390,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val prefs = getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
             var useDynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
-            BdsuTheme(useDynamicColor) {
+            var themeStyle by remember { mutableStateOf(ThemeStyle.fromPref(prefs.getString(PREF_THEME_STYLE, null))) }
+            BdsuTheme(themeStyle, useDynamicColor) {
                 DownloadScreen(
                     useDynamicColor = useDynamicColor,
                     onUseDynamicColorChange = {
                         useDynamicColor = it
                         prefs.edit().putBoolean("dynamic_color", it).apply()
+                    },
+                    themeStyle = themeStyle,
+                    onThemeStyleChange = {
+                        themeStyle = it
+                        prefs.edit().putString(PREF_THEME_STYLE, it.prefValue).apply()
                     }
                 )
             }
@@ -1221,56 +1416,154 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun BdsuTheme(useDynamicColor: Boolean, content: @Composable () -> Unit) {
+private fun BdsuTheme(themeStyle: ThemeStyle, useDynamicColor: Boolean, content: @Composable () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val isDark = (androidx.compose.ui.platform.LocalContext.current.resources.configuration.uiMode
         and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-    // Material You (Android 12+): wallpaper-based palette. Anything older, or
-    // the toggle switched off, falls back to Material 3 dark/light scheme.
-    // All UI colors are read from MaterialTheme.colorScheme, so both palettes
-    // apply everywhere with no extra branches at the call sites.
-    val colorScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (isDark) {
-        darkColorScheme(
-            primary = Color(0xFF00D4FF),
-            onPrimary = Color(0xFF07111F),
-            primaryContainer = Color(0xFF00D4FF).copy(alpha = 0.24f),
-            onPrimaryContainer = Color(0xFFEAF5FF),
-            secondary = Color(0xFF00D4FF),
-            onSecondary = Color(0xFF07111F),
-            secondaryContainer = Color(0xFF00D4FF).copy(alpha = 0.14f),
-            onSecondaryContainer = Color(0xFFEAF5FF),
-            tertiary = Color(0xFF00D4FF),
-            onTertiary = Color(0xFF07111F),
-            tertiaryContainer = Color(0xFF00D4FF).copy(alpha = 0.14f),
-            onTertiaryContainer = Color(0xFFEAF5FF),
-            background = Color(0xFF07111F),
-            onBackground = Color(0xFFEAF5FF),
-            surface = Color(0xFF102039),
-            onSurface = Color(0xFFEAF5FF),
-            surfaceVariant = Color(0xFF12223A),
-            onSurfaceVariant = Color(0xFF9DB9D5),
-            error = Color(0xFFFF6D86),
-            onError = Color(0xFF07111F)
+    // Every screen reads MaterialTheme.colorScheme, so a preset is a palette
+    // swap only. Material You and Frosted share the wallpaper palette (Frosted
+    // additionally makes surfaces translucent over a blurred backdrop); MIUIX is
+    // a fixed HyperOS-style palette. No layout or menu code branches on this.
+    val materialPalette = when {
+        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        isDark -> darkColorScheme(
+            // Paper (dark): charcoal surfaces, muted slate accent. This is the
+            // fallback on Android 10–11 (no Material You) and whenever the user
+            // turns "Use phone colors" off, so it must stand on its own.
+            primary = Color(0xFF9DB9D5),
+            onPrimary = Color(0xFF0B1D2E),
+            primaryContainer = Color(0xFF2A3F55),
+            onPrimaryContainer = Color(0xFFDCE6F0),
+            secondary = Color(0xFFB8C4CF),
+            onSecondary = Color(0xFF16202A),
+            secondaryContainer = Color(0xFF2B333B),
+            onSecondaryContainer = Color(0xFFE3E8ED),
+            tertiary = Color(0xFFA8B3BF),
+            onTertiary = Color(0xFF1F2937),
+            tertiaryContainer = Color(0xFF333B45),
+            onTertiaryContainer = Color(0xFFE5E7EB),
+            background = Color(0xFF121212),
+            onBackground = Color(0xFFEDEDED),
+            surface = Color(0xFF1A1A1A),
+            onSurface = Color(0xFFEDEDED),
+            surfaceVariant = Color(0xFF242628),
+            onSurfaceVariant = Color(0xFFB5B8BD),
+            error = Color(0xFFFFB4AB),
+            onError = Color(0xFF690005)
         )
-    } else {
-        lightColorScheme(
-            primary = Color(0xFF0078FF),
+        else -> lightColorScheme(
+            // Paper (light): near-white surfaces with #1C1B1F ink and a muted
+            // slate-blue accent instead of the old neon bDSU blue.
+            primary = Color(0xFF3E5C76),
             onPrimary = Color.White,
-            primaryContainer = Color(0xFF0078FF).copy(alpha = 0.24f),
-            onPrimaryContainer = Color.Black,
-            surface = Color(0xFFF5F5F5),
-            onSurface = Color.Black,
-            surfaceVariant = Color(0xFFE0E0E0),
-            onSurfaceVariant = Color(0xFF666666),
-            background = Color.White,
-            onBackground = Color.Black,
+            primaryContainer = Color(0xFFDCE6F0),
+            onPrimaryContainer = Color(0xFF10233A),
+            secondary = Color(0xFF5A6B7B),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE3E8ED),
+            onSecondaryContainer = Color(0xFF1C1B1F),
+            tertiary = Color(0xFF6B7280),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFE5E7EB),
+            onTertiaryContainer = Color(0xFF1F2937),
+            background = Color(0xFFFAFAFA),
+            onBackground = Color(0xFF1C1B1F),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF1C1B1F),
+            surfaceVariant = Color(0xFFEEF0F2),
+            onSurfaceVariant = Color(0xFF5F6368),
             error = Color(0xFFB3261E),
             onError = Color.White
         )
     }
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    val colorScheme = when (themeStyle) {
+        ThemeStyle.MATERIAL_YOU -> materialPalette
+        ThemeStyle.MIUIX -> if (isDark) miuixDarkScheme() else miuixLightScheme()
+        ThemeStyle.FROSTED -> materialPalette.copy(
+            background = Color.Transparent,
+            surface = materialPalette.surface.copy(alpha = 0.62f),
+            surfaceVariant = materialPalette.surfaceVariant.copy(alpha = 0.5f)
+        )
+    }
+    if (themeStyle == ThemeStyle.FROSTED) {
+        Box(Modifier.fillMaxSize()) {
+            FrostedBackdrop(accent = colorScheme.primary, isDark = isDark)
+            MaterialTheme(colorScheme = colorScheme, content = content)
+        }
+    } else {
+        MaterialTheme(colorScheme = colorScheme, content = content)
+    }
+}
+
+/** HyperOS-style palette: white/ink surfaces with the HyperOS blue accent. */
+private fun miuixLightScheme() = lightColorScheme(
+    primary = Color(0xFF2F6BFF),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCE8FF),
+    onPrimaryContainer = Color(0xFF001A41),
+    secondary = Color(0xFF5B6472),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE6E9EF),
+    onSecondaryContainer = Color(0xFF1A1C20),
+    tertiary = Color(0xFF3D6DA8),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD7E3F8),
+    onTertiaryContainer = Color(0xFF04213F),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF0D0D0D),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0D0D0D),
+    surfaceVariant = Color(0xFFF2F3F5),
+    onSurfaceVariant = Color(0xFF5F6368),
+    error = Color(0xFFD93025),
+    onError = Color.White
+)
+
+private fun miuixDarkScheme() = darkColorScheme(
+    primary = Color(0xFF6FA8FF),
+    onPrimary = Color(0xFF00214D),
+    primaryContainer = Color(0xFF1B3A6B),
+    onPrimaryContainer = Color(0xFFD9E6FF),
+    secondary = Color(0xFFB8C0CC),
+    onSecondary = Color(0xFF1A1C20),
+    secondaryContainer = Color(0xFF2A2D33),
+    onSecondaryContainer = Color(0xFFE6E9EF),
+    tertiary = Color(0xFF9EC6FF),
+    onTertiary = Color(0xFF04213F),
+    tertiaryContainer = Color(0xFF1B3A6B),
+    onTertiaryContainer = Color(0xFFD7E3F8),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFEDEDED),
+    surface = Color(0xFF121212),
+    onSurface = Color(0xFFEDEDED),
+    surfaceVariant = Color(0xFF1E1F22),
+    onSurfaceVariant = Color(0xFFB0B4BA),
+    error = Color(0xFFFF6D86),
+    onError = Color(0xFF3B0010)
+)
+
+/** Soft gradient wash with two blurred accent blobs. The blur is a no-op below
+ *  Android 12, where the gradients alone still read as frosted glass. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun FrostedBackdrop(accent: Color, isDark: Boolean) {
+    val top = if (isDark) Color(0xFF0B1220) else Color(0xFFF4F7FF)
+    val bottom = if (isDark) Color(0xFF04060B) else Color(0xFFE6EDFB)
+    val blobAlpha = if (isDark) 0.32f else 0.22f
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, bottom)))) {
+        val blobs = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.radialGradient(listOf(accent.copy(alpha = blobAlpha), Color.Transparent)),
+                RoundedCornerShape(50)
+            )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Box(blobs.blur(72.dp))
+        } else {
+            Box(blobs)
+        }
+    }
 }
 
 /**
@@ -1390,7 +1683,59 @@ private fun ShimmeringProgressBar(
 }
 
 @Composable
-private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (Boolean) -> Unit) {
+private fun ThemeChip(label: String, value: ThemeStyle, current: ThemeStyle, onSelect: (ThemeStyle) -> Unit) {
+    val selected = value == current
+    TextButton(
+        onClick = { onSelect(value) },
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun GsiRunningCard(installedName: String?, onReboot: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "You're running a GSI",
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp
+            )
+            Text(
+                installedName?.let { "$it is running as a temporary Dynamic System Update." }
+                    ?: "A temporary Dynamic System Update is running right now.",
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                fontSize = 13.sp
+            )
+            Text(
+                "Nothing was flashed to your phone. One reboot returns you to the stock system; the GSI and its temporary data are discarded, while your real apps and files stay untouched. Staged images have been cleaned up.",
+                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                fontSize = 12.sp
+            )
+            TextButton(onClick = onReboot) {
+                Text("Reboot to stock", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadScreen(
+    useDynamicColor: Boolean,
+    onUseDynamicColorChange: (Boolean) -> Unit,
+    themeStyle: ThemeStyle,
+    onThemeStyleChange: (ThemeStyle) -> Unit
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // getprop is a blocking process spawn. The first frame uses a Build-only
     // profile and the full probe runs on Dispatchers.IO, so the screen paints
@@ -1420,7 +1765,36 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
     // hidden. Integrity is still enforced by the SHA-256 check on download
     // and again right before the DSU install.
     val prefs = remember { context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE) }
-    val allFamilies = remember { romCatalog.groupBy { it.family } }
+    // Remote catalog: last good copy first, then a conditional refresh in the
+    // background. The baked-in list is the offline fallback and never removed.
+    var catalog by remember { mutableStateOf(RomCatalogStore.load(context)) }
+    var catalogRefreshing by remember { mutableStateOf(false) }
+    var catalogNote by remember {
+        mutableStateOf(if (RomCatalogStore.isRemote(context)) "catalog: remote" else "catalog: built-in")
+    }
+    LaunchedEffect(Unit) {
+        catalogRefreshing = true
+        val result = RomCatalogStore.refresh(context)
+        catalog = RomCatalogStore.load(context)
+        catalogNote = if (result.first) "catalog: remote • ${result.second}" else "catalog: ${result.second}"
+        catalogRefreshing = false
+    }
+    val allFamilies = remember(catalog) { catalog.groupBy { it.family } }
+    // GSI-running mode: props are fixed for the life of the process, but getprop
+    // is a process spawn, so it runs off the UI thread. The card explains how to
+    // return to stock and cleans up the payloads this app staged.
+    var gsiRunning by remember { mutableStateOf(false) }
+    var runningGsiName by remember { mutableStateOf<String?>(null) }
+    var showRebootDialog by remember { mutableStateOf(false) }
+    val rebootScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val running = withContext(Dispatchers.IO) { isGsiRunning() }
+        gsiRunning = running
+        if (running) {
+            runningGsiName = withContext(Dispatchers.IO) { lastGsiName(context) }
+            cleanupAfterGsiBoot(context)
+        }
+    }
     var expandedFamilies by remember { mutableStateOf(setOf<String>()) }
     // Single collapsible drawer that holds the whole GSI catalog.
     var catalogExpanded by remember { mutableStateOf(true) }
@@ -1434,7 +1808,7 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
         mutableStateOf(
             restoredDownloadId?.let {
                 val url = prefs.getString(PREF_ACTIVE_DOWNLOAD_URL, null)
-                romCatalog.firstOrNull { rom -> rom.url == url }
+                catalog.firstOrNull { rom -> rom.url == url }
             }
         )
     }
@@ -2077,12 +2451,32 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
             }
             Switch(checked = requireWifi, onCheckedChange = { if (activeId == null && !installing) requireWifi = it }, enabled = activeId == null && !installing)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Use phone colors", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (if (useDynamicColor) "On • UI follows your wallpaper palette" else "Off • classic bDSU blue") else "Requires Android 12+ • classic bDSU blue is used", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("App style", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ThemeChip("Material You", ThemeStyle.MATERIAL_YOU, themeStyle, onThemeStyleChange)
+                ThemeChip("MIUIX", ThemeStyle.MIUIX, themeStyle, onThemeStyleChange)
+                ThemeChip("Frosted", ThemeStyle.FROSTED, themeStyle, onThemeStyleChange)
             }
-            Switch(checked = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, onCheckedChange = { onUseDynamicColorChange(it) }, enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            Text(
+                when (themeStyle) {
+                    ThemeStyle.MATERIAL_YOU ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "Colours follow your wallpaper, or a gray-white paper palette when phone colours are off"
+                        else "Gray-white paper palette • Material You needs Android 12+"
+                    ThemeStyle.MIUIX -> "HyperOS-style white and ink palette with HyperOS blue"
+                    ThemeStyle.FROSTED -> "Translucent panels over a blurred wallpaper wash"
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp
+            )
+        }
+        if (themeStyle != ThemeStyle.MIUIX) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Use phone colors", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (if (useDynamicColor) "On • UI follows your wallpaper palette" else "Off • gray-white paper palette") else "Requires Android 12+ • gray-white paper palette is used", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+                Switch(checked = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, onCheckedChange = { onUseDynamicColorChange(it) }, enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            }
         }
         if (finishedId != null || localUri != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2157,6 +2551,35 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
         )
     }
 
+    if (showRebootDialog) {
+        AlertDialog(
+            onDismissRequest = { showRebootDialog = false },
+            title = { Text("Reboot to stock?", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            text = {
+                Text(
+                    "The phone restarts and boots your normal, unmodified system. The GSI and its temporary data are discarded; your real apps and files are not touched.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRebootDialog = false
+                    rebootScope.launch {
+                        if (!Shell.ensureReady(context)) {
+                            status = "No shell backend available to reboot"
+                            return@launch
+                        }
+                        val result = Shell.run("svc power reboot 2>/dev/null || reboot 2>/dev/null")
+                        if (!result.contains("[exit=0]")) status = "Could not reboot: ${result.substringAfter("]").trim()}"
+                    }
+                }) { Text("Reboot", color = MaterialTheme.colorScheme.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebootDialog = false }) { Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        )
+    }
+
     // Extracted from the old inline Button handler. Keeping the whole pipeline in
     // one try/finally means a thrown exception can never leave the UI stuck in
     // "Preparing DSU..." and every result is mirrored to a notification.
@@ -2217,8 +2640,10 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                 // Only the application context is captured, so a finished
                 // Activity can still be collected while the install runs.
                 val appContext = context.applicationContext
+                val installedName = if (local != null) localDisplayName
+                    else romForInstall?.let { "${it.family} • ${it.version}" }
                 val started = BdsuEngine.start(appContext) { progressCallback ->
-                    if (local != null) {
+                    val result = if (local != null) {
                         installLocalDsu(
                             appContext, local, localDisplayName, userdataBytes,
                             useSdCard, progressCallback
@@ -2229,6 +2654,16 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                             useSdCard, progressCallback
                         )
                     }
+                    // Remember what was launched so the "running a GSI" card can
+                    // name the exact build after the reboot, when the catalog
+                    // selection is long gone.
+                    if (installedName != null && result.contains("DSU installer started", ignoreCase = true)) {
+                        appContext.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE).edit()
+                            .putString(PREF_LAST_GSI_NAME, installedName)
+                            .putLong(PREF_LAST_GSI_AT, System.currentTimeMillis())
+                            .apply()
+                    }
+                    result
                 }
                 if (!started) {
                     warningTitle = "Operation in progress"
@@ -2254,6 +2689,9 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
         IconButton(onClick = { showLicenseDialog = true }) { Icon(Icons.Filled.Info, "License and disclaimer", tint = MaterialTheme.colorScheme.onSurface) }
     }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)) }, containerColor = MaterialTheme.colorScheme.background) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (gsiRunning) {
+                item { GsiRunningCard(installedName = runningGsiName, onReboot = { showRebootDialog = true }) }
+            }
             item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(if (rootActive) "Root connection" else "Root or Shizuku connection", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                 Text(shizukuStatusText.ifBlank { if (shizukuReady) "Connected and permission granted" else "Not connected" }, color = if (shizukuReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error, fontSize = 13.sp)
@@ -2266,7 +2704,7 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                             else if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) { Shizuku.requestPermission(1001); status = "Permission requested in Shizuku - approve it, then the status updates automatically" }
                             else activity?.refreshShizukuStatus()
                         } catch (_: Exception) { status = "Open Shizuku and enable Wireless debugging first" }
-                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (shizukuReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)) { Text("Connect Shizuku", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = if (shizukuReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)) { Text("Connect Shizuku", color = if (shizukuReady) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
                 }
             } } }
             item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -2348,6 +2786,25 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
             } } }
             item { Text("Select a custom ROM or ROM from your local file or from the download options", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp) }
             item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(catalogNote, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    TextButton(
+                        enabled = !catalogRefreshing,
+                        onClick = {
+                            catalogRefreshing = true
+                            rebootScope.launch {
+                                val result = RomCatalogStore.refresh(context)
+                                catalog = RomCatalogStore.load(context)
+                                catalogNote = if (result.first) "catalog: remote • ${result.second}" else "catalog: ${result.second}"
+                                catalogRefreshing = false
+                            }
+                        }
+                    ) {
+                        Text(if (catalogRefreshing) "Refreshing…" else "Refresh ROM list", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                    }
+                }
+            }
+            item {
                 // One Material You drawer for the whole catalog: Android icon +
                 // rotating chevron + animated expand/collapse of every family.
                 val chevronRotation by animateFloatAsState(
@@ -2377,7 +2834,7 @@ private fun DownloadScreen(useDynamicColor: Boolean, onUseDynamicColorChange: (B
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("GSI ROM catalog", color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text(
-                                "${romCatalog.size} builds • ${allFamilies.size} ROM families • tap to ${if (catalogExpanded) "collapse" else "expand"}",
+                                "${catalog.size} builds • ${allFamilies.size} ROM families • tap to ${if (catalogExpanded) "collapse" else "expand"}",
                                 color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
                                 fontSize = 11.sp
                             )
@@ -2711,7 +3168,7 @@ private suspend fun installLocalDsu(context: Context, uri: Uri, imageName: Strin
     if (!Shell.ensureReady(context)) return@withContext "Root or Shizuku is required before DSU installation"
 
     val localSize = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: -1L
-    val matched = catalogMatchForName(safeName)
+    val matched = catalogMatchForName(context, safeName)
     var advisory = ""
     if (isBdsuTaggedName(safeName)) {
         // A bDSU-tagged file is one this app exported (or the user deliberately
@@ -2846,6 +3303,23 @@ private suspend fun installFromStream(context: Context, source: java.io.InputStr
             return@withContext "DSU installer started"
         }
 
+        // A launch can fail purely because of the identity that staged it (a
+        // root-created payload vs one written by Shizuku's uid 2000). If the
+        // other backend is ready, retry once through it before giving up.
+        var retryError: String? = null
+        val originalMode = Shell.switchBackendForRetry(context)
+        if (originalMode != null) {
+            onProgress(84, "Retrying the DSU launch with ${if (Shell.isRootActive()) "root" else "Shizuku"}…")
+            val retryResult = launchDsuFromStaging(prepared, stagedName, rawSize, userdataArg, onProgress)
+            if (retryResult.first) {
+                cleanupStaleStagedImages(context, keep = prepared)
+                return@withContext "DSU installer started"
+            }
+            retryError = retryResult.second
+            // Restore the original backend for any subsequent attempts.
+            Shell.setMode(originalMode)
+        }
+
         val shouldFallback = useSdCard && removable != null && isStorageAccessFailure(firstResult.second)
         if (shouldFallback) {
             onProgress(82, "SD staging unavailable; retrying with internal storage")
@@ -2881,7 +3355,12 @@ private suspend fun installFromStream(context: Context, source: java.io.InputStr
             }
             return@withContext "DSU launch failed after SD and internal staging attempts: ${fallbackResult.second}"
         }
-        "DSU launch failed: ${firstResult.second}"
+        val finalError = if (retryError != null) {
+            "DSU launch failed (first: ${firstResult.second}; retry: $retryError)"
+        } else {
+            "DSU launch failed: ${firstResult.second}"
+        }
+        finalError
     } catch (e: CancellationException) { throw e
     } catch (e: Exception) { "DSU installation failed: ${e.message}" }
 }
@@ -3034,6 +3513,10 @@ private suspend fun launchDsuFromGzFile(gzFile: File, rawSize: Long, userdataArg
     if (!Shell.ready()) return false to "Root or Shizuku is required before DSU installation"
     val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
     val fileUri = "file://${gzFile.absolutePath}"
+    // Snapshot gsid props BEFORE the am start so we can detect a real transition
+    // instead of trusting a stale "true" from a previous successful install.
+    val preState = Shell.run("getprop gsid.image_installed; getprop ro.gsid.image_running")
+    val preInstalled = preState.contains("true", ignoreCase = true)
     // Never reuse the OEM's default "dsu" slot. A failed install can leave an
     // unreadable /metadata/gsi/dsu/dsu/lp_metadata file behind; gsid then keeps
     // failing every later attempt with "Invalid partition metadata header table
@@ -3041,8 +3524,50 @@ private suspend fun launchDsuFromGzFile(gzFile: File, rawSize: Long, userdataArg
     val command = "set -eu; test -s ${quote(gzFile.absolutePath)}; chmod 644 ${quote(gzFile.absolutePath)} 2>/dev/null || true; am start-activity --user 0 -n com.android.dynsystem/com.android.dynsystem.VerificationActivity -a android.os.image.action.START_INSTALL -d ${quote(fileUri)} --el KEY_SYSTEM_SIZE $rawSize $userdataArg --es KEY_DSU_SLOT ${quote(dsuSlot)}"
     val result = Shell.run(command)
     val success = isAmLaunchSuccess(result)
-    if (success) { deleteOnRebootStagedFile(gzFile); onProgress(100, "DSU installer started (slot $dsuSlot)") }
+    if (success) {
+        // `am` only starts VerificationActivity; gsid does the real work and can
+        // reject the payload about half a second later. Look for the one failure
+        // this code can cause (a file the system identity cannot open) so the
+        // caller retries instead of reporting a launch that already died.
+        val confirmed = confirmDsuLaunchStarted(gzFile, preInstalled)
+        if (!confirmed.first) {
+            // Keep the validated package: a retry through the other backend can
+            // reuse it instead of spending another 5–15 minutes recompressing.
+            Log.w("bDSU", "gsid rejected the staged image: ${confirmed.second}")
+            return false to "DSU service could not read the image: ${confirmed.second}"
+        }
+        deleteOnRebootStagedFile(gzFile)
+        onProgress(100, "DSU installer started (slot $dsuSlot)")
+    }
     return success to if (success) "DSU installer started via $fileUri (slot $dsuSlot)" else result
+}
+
+/** Give gsid a moment after `am` exits 0. A file it cannot open (wrong owner or
+ *  label) fails within ~0.5 s and shows up in its log; anything else is treated
+ *  as started, because the real install progress is the system notification's
+ *  job and bDSU must not block on a multi-minute copy.
+ *  Requires a pre-launch snapshot so we only accept a FALSE->TRUE transition. */
+private suspend fun confirmDsuLaunchStarted(gzFile: File, preInstalled: Boolean): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    val name = gzFile.name.replace("'", "'\\''")
+    val deadline = SystemClock.elapsedRealtime() + 2000L
+    while (SystemClock.elapsedRealtime() < deadline) {
+        delay(500L)
+        val state = Shell.run("getprop gsid.image_installed; getprop ro.gsid.image_running")
+        val postInstalled = state.contains("true", ignoreCase = true)
+        // Only trust the props if we saw a FALSE->TRUE transition. A stale TRUE
+        // from a prior install in the same boot must not count as success.
+        if (postInstalled && (!preInstalled || state.contains("ro.gsid.image_running=true", ignoreCase = true))) {
+            return@withContext true to ""
+        }
+        // Broaden the grep: gsid logs failures as "permission denied", "EACCES",
+        // "No such file", "corrupt", "invalid", "open failed", "metadata".
+        val log = Shell.run(
+            "logcat -d -t 30 -s gsid:V 2>/dev/null | grep -F '$name' | grep -iE 'permission denied|EACCES|no such file|corrupt|invalid|open failed|metadata' | tail -1"
+        )
+        val body = if (log.contains("[exit=0]")) log.substringAfter("]").trim() else ""
+        if (body.isNotEmpty()) return@withContext false to body
+    }
+    true to ""
 }
 
 /** A unique, filesystem-safe DSU slot for one install. The default "dsu" slot
@@ -3301,16 +3826,32 @@ private suspend fun stageDownloadAsGz(srcFile: File, expectedRawBytes: Long, onP
 private suspend fun launchDsuDocumentedFlow(imageFile: File, stagedName: String, rawSize: Long, userdataArg: String, onProgress: (Int, String) -> Unit, dsuSlot: String = newDsuSlot()): Pair<Boolean, String> {
     if (!Shell.ready()) return false to "Root or Shizuku is required before DSU installation"
     val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
-    val publicDownload = runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }.getOrNull()
-        ?: return false to "Public Download directory is unavailable"
-    val free = runCatching { StatFs(publicDownload.path).availableBytes }.getOrNull() ?: 0L
+    // Stage in /data/local/tmp, the location AOSP documents for DSU payloads and
+    // the one gsid is guaranteed to read. Public Download used to be tried first,
+    // but a file written there by `su` (uid 0) is root-owned; com.android.dynsystem
+    // could not always open it, which is exactly why a local .img.xz failed in
+    // Root mode while the same flow worked through Shizuku (uid 2000).
+    val gzDir = File("/data/local/tmp")
+    Shell.run("mkdir -p ${quote(gzDir.absolutePath)}")
+    // Free-space probe runs through the shell because the app cannot statfs
+    // /data/local/tmp. If df output cannot be parsed the check is skipped rather
+    // than blocking every install on a cosmetic parse failure.
+    var free = 0L
+    runCatching {
+        val df = Shell.run("df -k ${quote(gzDir.absolutePath)} 2>/dev/null | tail -1")
+        Regex("\\[exit=0\\]\\s*(.*)").find(df)?.groupValues?.get(1)
+            ?.trim()?.split(Regex("\\s+"))?.getOrNull(3)?.toLongOrNull()?.let { free = it * 1024L }
+    }
     // gzip -1 output is typically 60-80% of the raw image; reserve 75% + 64 MB.
     val required = rawSize / 4L * 3L + 67108864L
-    if (free < required) return false to "Not enough free space in Download for the compressed image (need ~${formatBytes(required)}, have ${formatBytes(free)})"
-    cleanupStalePublicGz(publicDownload)
+    if (free > 0L && free < required) return false to "Not enough free space for the compressed image (need ~${formatBytes(required)}, have ${formatBytes(free)})"
+    // Sweep old staging payloads from both locations: this release no longer
+    // writes to public Download, so anything still there is a leftover.
     cleanupStaleTmpGz()
+    runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }
+        .getOrNull()?.let { cleanupStalePublicGz(it) }
     val gzName = ("dsu-stage-" + stagedName.removeSuffix(".img") + ".img.gz").replace("/", "_")
-    val gzFile = File(publicDownload, gzName)
+    val gzFile = File(gzDir, gzName)
     // DSU optimisation: if a previous attempt already produced a valid package
     // for this exact image (user dismissed the installer, slot was busy, …),
     // reuse it instead of spending another 5-15 minutes recompressing multi-GB
@@ -3323,65 +3864,43 @@ private suspend fun launchDsuDocumentedFlow(imageFile: File, stagedName: String,
         if (existingSize > 0L) {
             val intact = Shell.run("gzip -t ${quote(gzFile.absolutePath)} >/dev/null 2>&1 && echo BDSOK || echo BDSBAD").contains("BDSOK")
             if (intact) {
-                onProgress(88, "Reusing the DSU package already staged in Download…")
+                onProgress(88, "Reusing the DSU package already staged…")
                 val reused = launchDsuFromGzFile(gzFile, rawSize, userdataArg, onProgress, dsuSlot)
                 if (reused.first) return reused
+                // The package is valid, so recompressing would produce identical
+                // bytes; hand the failure to the caller's backend retry instead.
+                onProgress(78, "Staged DSU package was rejected; trying legacy launch")
+                return reused
             }
             Shell.run("rm -f ${quote(gzFile.absolutePath)}")
         }
     }
     onProgress(62, "Compressing image for DSU installer (fast mode)…")
-    val compressed = compressToPublicGzWithProgress(imageFile, gzFile, rawSize, onProgress)
+    val compressed = compressToStagedGzWithProgress(imageFile, gzFile, rawSize, onProgress)
     if (!compressed.first) {
         runCatching { Shell.run("rm -f ${quote(gzFile.absolutePath)}") }
         onProgress(78, "Documented DSU flow failed; trying legacy launch")
         return false to compressed.second
     }
+    // Verify the finished package and make it world-readable before the system
+    // service opens it. `gzip -t` walks the whole stream without re-encoding, so
+    // a package killed mid-write is caught here instead of failing inside gsid.
+    val integrity = Shell.run(
+        "test -s ${quote(gzFile.absolutePath)} && gzip -t ${quote(gzFile.absolutePath)} >/dev/null 2>&1 && echo BDSOK || echo BDSBAD"
+    )
+    if (!integrity.contains("BDSOK")) {
+        runCatching { Shell.run("rm -f ${quote(gzFile.absolutePath)}") }
+        onProgress(78, "The compressed DSU package was incomplete; trying legacy launch")
+        return false to "gzip package failed integrity check (${integrity.trim()})"
+    }
+    Shell.run("chmod 644 ${quote(gzFile.absolutePath)} 2>/dev/null || true")
+    // A root-created file is owned by uid 0; hand it to the system identity so
+    // com.android.dynsystem/gsid can open it even on stricter OEM builds.
+    if (Shell.isRootActive()) Shell.run("chown system:system ${quote(gzFile.absolutePath)} 2>/dev/null || true")
     val launched = launchDsuFromGzFile(gzFile, rawSize, userdataArg, onProgress, dsuSlot)
     if (launched.first) return launched
-
-    // Second documented location: /data/local/tmp is the path used by the
-    // upstream AOSP instructions. Some OEM DSU services can only read here.
-    onProgress(94, "Download location was rejected; retrying DSU from /data/local/tmp…")
-    var fallbackDetail = ""
-    val tmpGz = copyGzToLocalTmp(gzFile, onProgress)
-    if (tmpGz != null) {
-        val tmpLaunched = launchDsuFromGzFile(tmpGz, rawSize, userdataArg, onProgress, dsuSlot)
-        if (tmpLaunched.first) {
-            // The DSU service now owns the /data/local/tmp copy; the public
-            // Download copy is no longer needed and only wastes space.
-            runCatching { Shell.run("rm -f ${quote(gzFile.absolutePath)}") }
-            return tmpLaunched
-        }
-        fallbackDetail = " | /data/local/tmp: ${tmpLaunched.second}"
-        runCatching { Shell.run("rm -f ${quote(tmpGz.absolutePath)}") }
-    }
-    runCatching { Shell.run("rm -f ${quote(gzFile.absolutePath)}") }
     onProgress(78, "Documented DSU flow failed; trying legacy launch")
-    return false to (launched.second + fallbackDetail)
-}
-
-/** Copy the finished .img.gz into /data/local/tmp for OEMs whose DSU service
- *  cannot read public Download. Reports real-time elapsed progress. Returns null when the shell copy fails. */
-private suspend fun copyGzToLocalTmp(gzFile: File, onProgress: (Int, String) -> Unit): File? = withContext(Dispatchers.IO) {
-    val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
-    val tmp = File("/data/local/tmp/dsu-stage-${System.nanoTime()}.img.gz")
-    val total = gzFile.length().coerceAtLeast(1L)
-    val startedAt = SystemClock.elapsedRealtime()
-    onProgress(94, "Copying DSU package to /data/local/tmp • ${formatBytes(total)}")
-    val result = Shell.run(
-        "set -eu; test -s ${quote(gzFile.absolutePath)}; cp ${quote(gzFile.absolutePath)} ${quote(tmp.absolutePath)}; " +
-            "chmod 644 ${quote(tmp.absolutePath)}; test -s ${quote(tmp.absolutePath)}"
-    )
-    val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
-    if (result.contains("[exit=0]")) {
-        val mbPerSec = (total * 1000.0) / (elapsed * 1024.0 * 1024.0)
-        onProgress(95, "DSU package copied to /data/local/tmp • ${formatBytes(total)} in ${formatDuration(elapsed)} (${String.format(Locale.US, "%.1f MB/s", mbPerSec)})")
-        tmp
-    } else {
-        Log.w("bDSU", "Could not copy DSU package to /data/local/tmp: $result")
-        null
-    }
+    return launched
 }
 
 /** Remove old dsu-stage-*.img.gz files from /data/local/tmp (never today's payload). */
@@ -3399,7 +3918,7 @@ private suspend fun cleanupStaleTmpGz() {
  * leaving a half-written .img.gz behind.
  */
 @Suppress("UNREACHABLE_CODE")
-private suspend fun compressToPublicGzWithProgress(
+private suspend fun compressToStagedGzWithProgress(
     imageFile: File,
     gzFile: File,
     rawSize: Long,
@@ -3413,10 +3932,15 @@ private suspend fun compressToPublicGzWithProgress(
     val deadline = startedAt + 45L * 60L * 1000L
     val startCommand = "set -eu; SRC=${quote(imageFile.absolutePath)}; DST=${quote(gzFile.absolutePath)}; test -s \"\$SRC\"; " +
         "command -v gzip >/dev/null 2>&1 || exit 10; rm -f ${quote(exitFile)} ${quote(logFile)}; " +
+        // setsid detaches gzip into its own session so a `su` shell that exits
+        // right after `echo $!` cannot take the compressor down with it (that
+        // killed the payload mid-write in Root mode). Fall back to nohup where
+        // setsid is missing, then to a plain subshell.
+        "if command -v setsid >/dev/null 2>&1; then DETACH='setsid -w'; elif command -v nohup >/dev/null 2>&1; then DETACH=nohup; else DETACH=; fi; " +
         // The trailing redirection is essential: without it the background
         // subshell inherits Shell.run's stdout pipe and keeps it open until
         // gzip finishes, so the "background" start call would block.
-        "( gzip -1 -c \"\$SRC\" > \"\$DST\" 2>${quote(logFile)}; echo \$? > ${quote(exitFile)} ) >/dev/null 2>&1 & echo \$!"
+        "( \$DETACH gzip -1 -c \"\$SRC\" > \"\$DST\" 2>${quote(logFile)}; echo \$? > ${quote(exitFile)} ) >/dev/null 2>&1 & echo \$!"
     val started = Shell.run(startCommand)
     if (started.contains("[exit=10]")) return@withContext false to "gzip command not found on this device"
     val pid = Regex("\\[exit=0\\]\\s*(\\d+)").find(started)?.groupValues?.get(1)?.toLongOrNull()
@@ -3511,13 +4035,23 @@ private suspend fun launchDsuFromStaging(imageFile: File, stagedName: String, ra
     val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
     val imgPath = imageFile.absolutePath
     val fileUri = Uri.fromFile(imageFile).toString()
+    // Snapshot gsid props BEFORE the am start (same as documented flow).
+    val preState = Shell.run("getprop gsid.image_installed; getprop ro.gsid.image_running")
+    val preInstalled = preState.contains("true", ignoreCase = true)
     val command = "set -eu; DIR=${quote(stageDir.absolutePath)}; mkdir -p \"\$DIR\"; IMG=${quote(imgPath)}; test -s \"\$IMG\"; am start-activity --user 0 -a android.os.image.action.START_INSTALL -d ${quote(fileUri)} --el KEY_SYSTEM_SIZE $rawSize $userdataArg --es KEY_DSU_SLOT ${quote(dsuSlot)}"
     onProgress(78, "Documented DSU flow unavailable; trying legacy DSU launch")
     val result = Shell.run(command)
     val success = isAmLaunchSuccess(result)
+    if (success) {
+        val confirmed = confirmDsuLaunchStarted(imageFile, preInstalled)
+        if (!confirmed.first) {
+            return false to "Legacy DSU service could not read the image: ${confirmed.second}"
+        }
+    }
     val errorMsg = result.lowercase(Locale.US)
     val hint = when {
         errorMsg.contains("not found") || errorMsg.contains("unknown command") -> " Hint: DSU service not available on this device."
+        errorMsg.contains("permission denied") && Shell.isRootActive() -> " Hint: the DSU service could not read the staged image. Enable Shizuku and retry if this persists."
         errorMsg.contains("permission denied") -> " Hint: Shizuku permission was revoked. Please re-grant permission in Shizuku."
         errorMsg.contains("securityexception") -> " Hint: Security restriction on this device."
         else -> ""
@@ -3721,7 +4255,7 @@ private fun sanitizePathComponent(name: String): String {
 }
 
 private fun getLocalRomSha256(context: Context, uri: Uri): String =
-    catalogMatchForName(queryDisplayName(context, uri))?.sha256 ?: ""
+    catalogMatchForName(context, queryDisplayName(context, uri))?.sha256 ?: ""
 
 private fun queryDisplayName(context: Context, uri: Uri): String = runCatching {
     context.contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -3982,23 +4516,24 @@ private fun catalogTagFromName(name: String): String? =
  * original file name, then a unique family/version/date score. Ambiguous names
  * return null so a bDSU-tagged file can never be verified against the wrong ROM.
  */
-private fun catalogMatchForName(name: String): RomOption? {
+private fun catalogMatchForName(context: Context, name: String): RomOption? {
+    val catalog = RomCatalogStore.load(context)
     val raw = name.substringAfterLast('/').substringAfterLast('\\')
     catalogTagFromName(raw)?.let { tag ->
-        val byTag = romCatalog.filter { it.hasSha256 && it.sha256.lowercase(Locale.US).startsWith(tag) }
+        val byTag = catalog.filter { it.hasSha256 && it.sha256.lowercase(Locale.US).startsWith(tag) }
         if (byTag.size == 1) return byTag.first()
     }
 
     val compactName = compactMatchText(raw)
     if (compactName.isBlank()) return null
 
-    val exact = romCatalog.filter { rom ->
+    val exact = catalog.filter { rom ->
         val base = compactMatchText(splitRomExtension(downloadFileName(rom)).first)
         base.isNotBlank() && compactName.contains(base)
     }
     if (exact.size == 1) return exact.first()
 
-    val scored = romCatalog.map { rom ->
+    val scored = catalog.map { rom ->
         val family = compactMatchText(rom.family)
         val arch = compactMatchText(rom.architecture)
         val fileName = compactMatchText(downloadFileName(rom))

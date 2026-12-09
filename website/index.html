@@ -8,7 +8,7 @@
   <title>bDSU — Try a GSI without flashing your phone</title>
   <meta name="description" content="bDSU picks a GSI from its catalog or a local image, verifies its SHA-256, packages it, and hands it to Android's Dynamic System Update installer. Reboot in, reboot back out — the stock system stays untouched.">
   <meta property="og:title" content="bDSU — Try a GSI without flashing your phone">
-  <meta property="og:description" content="29 catalog builds across 11 ROM families, SHA-256 checked twice, reversible by design. For Android 10+.">
+  <meta property="og:description" content="31 catalog builds across 11 ROM families, SHA-256 checked twice, reversible by design. For Android 10+.">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32x32.png">
@@ -148,6 +148,7 @@
     .device img{width:100%;height:auto;border-radius:32px;aspect-ratio:755/1600;object-fit:cover;object-position:top center}
     .device-sm{max-width:224px;padding:6px;border-radius:28px}
     .device-sm img{border-radius:22px}
+    .shot-caption{margin:14px 2px 0;font-family:var(--mono);font-size:11.5px;line-height:1.6;color:var(--muted);text-align:center}
 
     /* Prism warp */
     .prism{
@@ -186,7 +187,7 @@
     .tag.wait{color:var(--warn)}
 
     /* Stats */
-    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;padding-bottom:88px}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:32px;padding-bottom:88px}
     .stat{padding-top:20px;border-top:1px solid var(--hairline)}
     .stat b{display:block;font-family:var(--mono);font-size:28px;font-weight:500;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
     .stat span{display:block;margin-top:6px;font-size:13px;color:var(--text2)}
@@ -441,7 +442,7 @@
         </a>
         <a class="btn btn-secondary" href="https://github.com/ayzlol/bdsu-adb-dsu/releases" target="_blank" rel="noopener">Browse releases</a>
       </div>
-      <p class="meta">v1.5.0 · December 8, 2026 · GPL-3.0-or-later</p>
+      <p class="meta">v1.6.0 · December 9, 2026 · GPL-3.0-or-later</p>
     </div>
 
     <div class="hero-visual">
@@ -478,6 +479,7 @@
 
       <figure class="device">
         <img src="assets/01-main-screen.jpg" width="755" height="1600" alt="bDSU main screen with root connected: the ROM downloader, the download folder, device information and a selected local system image" fetchpriority="high">
+        <figcaption class="shot-caption">Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*</figcaption>
       </figure>
 
       <div class="hero-term" aria-hidden="true">
@@ -493,9 +495,10 @@
   </section>
 
   <section class="stats wrap" aria-label="At a glance">
-    <div class="stat"><b data-count="29">29</b><span>catalog builds across 11 ROM families</span></div>
+    <div class="stat"><b data-count="31">31</b><span>catalog builds across 11 ROM families</span></div>
     <div class="stat"><b data-count="64" data-suffix=" GB">64 GB</b><span>decompression guard on every image</span></div>
     <div class="stat"><b data-count="10" data-suffix="+">10+</b><span>minimum Android version, API 29</span></div>
+    <div class="stat"><b>~2 MB</b><span>release APK, with no bundled ROMs</span></div>
   </section>
 
   <section class="section wrap" id="how">
@@ -509,7 +512,7 @@
         <article class="step">
           <span class="num">01</span>
           <h3>Pick a build</h3>
-          <p>Choose one of 29 catalog builds across 11 ROM families, or open a local <code>.img</code>, <code>.img.xz</code> or <code>.img.gz</code> you already have.</p>
+          <p>Choose one of 31 catalog builds across 11 ROM families, or open a local <code>.img</code>, <code>.img.xz</code> or <code>.img.gz</code> you already have.</p>
         </article>
         <article class="step">
           <span class="num">02</span>
@@ -576,8 +579,8 @@ su -c 'id -u'
   <section class="section wrap split" id="catalog">
     <div>
       <p class="kicker">catalog</p>
-      <h2>29 builds, each with a published digest</h2>
-      <p class="section-lead">The built-in catalog spans 11 ROM families. Every entry carries the exact byte size and SHA-256 of the upstream release asset, and downloads are limited to HTTPS GitHub release URLs. The app shows the source URL and full digest for each build.</p>
+      <h2>31 builds, each with a published digest</h2>
+      <p class="section-lead">The built-in catalog spans 11 ROM families, up to Android 17. Every entry carries the exact byte size and SHA-256 of the upstream release asset, and downloads are limited to HTTPS GitHub release URLs. The app shows the source URL and full digest for each build.</p>
       <div class="family-grid" aria-label="ROM families in the catalog">
         <div class="family"><span>AOSP</span><span class="android">Android 15 · 16</span></div>
         <div class="family"><span>ArrowOS</span><span class="android">Android 13</span></div>
@@ -586,7 +589,7 @@ su -c 'id -u'
         <div class="family"><span>DerpFest</span><span class="android">Android 14 · 16</span></div>
         <div class="family"><span>Evolution X</span><span class="android">Android 16</span></div>
         <div class="family"><span>Halcyon</span><span class="android">Android 15</span></div>
-        <div class="family"><span>LineageOS</span><span class="android">Android 16</span></div>
+        <div class="family"><span>LineageOS</span><span class="android">Android 16 · 17</span></div>
         <div class="family"><span>PixelOS</span><span class="android">Android 16</span></div>
         <div class="family"><span>VoltageOS</span><span class="android">Android 16</span></div>
         <div class="family"><span>YAAP</span><span class="android">Android 16</span></div>
@@ -595,7 +598,7 @@ su -c 'id -u'
     </div>
     <div class="visual">
       <figure class="device device-sm">
-        <img src="assets/02-gsi-rom-catalog.jpg" width="448" height="947" alt="The GSI ROM catalog in bDSU, listing 29 builds across 11 ROM families" loading="lazy">
+        <img src="assets/02-gsi-rom-catalog.jpg" width="448" height="947" alt="The GSI ROM catalog in bDSU, listing 31 builds across 11 ROM families" loading="lazy">
       </figure>
     </div>
   </section>
@@ -654,7 +657,7 @@ su -c 'id -u'
         <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span><strong>Enough free space</strong> — for the staged image and the userdata image.</span></li>
       </ul>
       <p class="spec-line"><b>minSdk</b> 29 · <b>shell</b> shizuku | su · <b>bootloader</b> unlocked · <b>userdata</b> persistent | temporary</p>
-      <p class="note"><b>Worth knowing.</b> Downloads are Wi-Fi-only by default, and userdata can be persistent or temporary per install. On Android 12 and up, Use phone colors follows your Material You palette. Optional root (Magisk, KernelSU, APatch) is supported and falls back to Shizuku automatically when root is missing or denied.</p>
+      <p class="note"><b>Worth knowing.</b> Downloads are Wi-Fi-only by default, and userdata can be persistent or temporary per install. On Android 12 and up, Use phone colors follows your Material You palette; on Android 10–11, or with phone colors off, bDSU uses a gray-white paper palette. Optional root (Magisk, KernelSU, APatch) is supported and falls back to Shizuku automatically when root is missing or denied.</p>
     </div>
   </section>
 
@@ -675,7 +678,7 @@ su -c 'id -u'
     <section class="cta-band" aria-label="Download" data-reveal>
       <div>
         <h2>Pick a build and reboot into it</h2>
-        <p>Free, open source under GPL-3.0-or-later. The latest release is v1.5.0.</p>
+        <p>Free, open source under GPL-3.0-or-later. The latest release is v1.6.0.</p>
       </div>
       <div class="cta-actions">
         <a class="btn btn-primary" href="https://github.com/ayzlol/bdsu-adb-dsu" target="_blank" rel="noopener">Get it on GitHub</a>
@@ -700,7 +703,7 @@ su -c 'id -u'
     <div class="footer-note">
       <span>Built by ayzlol · testing and ideas by unfayd</span>
       <span>A hobby project, tested on real devices</span>
-      <span>v1.5.0 · 2026-12-08</span>
+      <span>v1.6.0 · 2026-12-09</span>
     </div>
   </div>
 </footer>

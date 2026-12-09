@@ -1,18 +1,65 @@
-# bDSU 1.5.0 — Release Notes
+# bDSU 1.6.0 — Release Notes
 
-**bDSU** is an Android app that makes installing a GSI ROM through DSU (Dynamic System Updates) simple: pick a ROM from the built-in catalog or a local file, let bDSU verify, package and hand it to the system DSU service, then reboot into it. Shizuku provides the shell access, with optional root as an alternative.
+**bDSU** is an Android app that makes installing a GSI ROM through DSU (Dynamic System Updates) simple: pick a ROM from the catalog or a local file, let bDSU verify, package and hand it to the system DSU service, then reboot into it. Shizuku provides the shell access, with optional root as an alternative.
 
 - **App name:** bDSU
 - **Package:** `com.ayzlol.bdsu`
-- **Version:** 1.5.0 (versionCode 123)
+- **Version:** 1.6.0 (versionCode 124)
 - **Min SDK:** 29 (Android 10)
 - **Target SDK:** 34
-- **Website:** [ayzlol.com](https://ayzlol.com)
+- **Website:** [ayzlol.github.io/bdsu-adb-dsu](https://ayzlol.github.io/bdsu-adb-dsu/)
 - **Source:** [github.com/ayzlol/bdsu-adb-dsu](https://github.com/ayzlol/bdsu-adb-dsu)
 
 ---
 
-## What's new in 1.5.0
+## What's new in 1.6.0
+
+### Root-mode install fix (local `.img.xz`)
+
+The 1.5.0 bug: with root enabled, selecting a local `.img.xz` fired the DSU dialog and then failed about half a second later, while the exact same file installed fine through Shizuku. A compressed payload written into public `Download` by `su` is root-owned, and `com.android.dynsystem` could not always read it. `am start` also returned a success line, so the old fallback never ran.
+
+- **Payload is staged in `/data/local/tmp`** for both backends — AOSP's documented location and the one `gsid` can always read.
+- **The compressor is detached** from the `su` session (`setsid -w`, `nohup` fallback) so it cannot be killed mid-write.
+- **Every package is verified before launch** with `gzip -t`, then `chmod 644`, plus `chown system:system` under root.
+- **Real failure detection:** after launch bDSU watches `gsid` for a genuine `Permission denied`/`EACCES` on this exact payload instead of trusting `am`'s exit code.
+- **Automatic backend retry:** a failed launch is retried once through the other backend (root ↔ Shizuku), reusing the already-verified package rather than recompressing.
+- **Free-space preflight** (`df -k` on `/data/local/tmp`) fails early with a clear message instead of dying halfway through a 5–15 minute compression.
+
+### Remote ROM catalog
+
+- The catalog is fetched from `https://ayzlol.github.io/bdsu-adb-dsu/catalog.json` with ETag caching, so new GSIs appear without an APK update.
+- Every entry is validated before use: HTTPS `github.com/.../releases/download/...` only, a real 64-hex SHA-256, a positive byte size, and non-empty family/version/Android/architecture. Invalid entries are dropped, never installed.
+- 64 KB body cap, 200-entry cap, last-good cache fallback, and the baked-in list when offline.
+- The **Refresh ROM list** row shows whether the catalog is remote or built-in.
+
+### You're running a GSI
+
+- bDSU detects `ro.gsid.image_running` and shows a **You're running a GSI** card naming the build it launched.
+- It explains that nothing was flashed and one reboot returns to stock, with a **Reboot to stock** action and confirmation.
+- Staged images and old packages are cleaned up automatically after the DSU boots.
+
+### Android 17 entries
+
+- Added the verified **LineageOS 24.0 (Android 17)** Vanilla and GApps builds, with the exact byte sizes and SHA-256 values published on the upstream release. No pure-AOSP Android 17 GSI is published yet, so these are labelled LineageOS — not AOSP.
+
+### Three themes (colours only)
+
+- **Material You** (default on Android 12+), **MIUIX** (HyperOS-style white/ink with HyperOS blue), and **Frosted** (translucent panels over a blurred wash).
+- On Android 10–11, or with **Use phone colors** off, the fallback is a neutral **gray-white paper** palette (`#FAFAFA` surfaces, `#1C1B1F` ink, muted slate-blue accent) instead of the old neon blue.
+- Only colours/style change — the layout and menus are untouched.
+
+### Code changes in this release
+
+| Area | Change |
+|------|--------|
+| `MainActivity.kt` | `/data/local/tmp` staging, `gzip -t` gate, `confirmDsuLaunchStarted()`, backend retry, `RomCatalogStore` + ETag client, `isGsiRunning()`/`cleanupAfterGsiBoot()`, `GsiRunningCard`, `ThemeStyle` + MIUIX/Frosted palettes. |
+| `app/build.gradle.kts` | `versionCode 124`, `versionName "1.6.0"`. |
+| `website/catalog.json` | New remote catalog, generated from the baked-in list (31 entries, schema 1). |
+| `website/`, README | 1.6.0 copy, 31-build counts, gray-white fallback note, exact screenshot caption. |
+
+---
+
+## Previous release: 1.5.0
 
 ### Optional root support
 
@@ -64,7 +111,7 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 
 ## Installation
 
-1. Download `bDSU-1.5.0.apk` from this release.
+1. Download `bDSU-1.6.0.apk` from this release.
 2. Allow installs from your browser/file manager if prompted.
 3. Install and open bDSU.
 4. Connect Shizuku, or enable root and approve the request in your root manager.
@@ -73,7 +120,7 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 
 ### Upgrade note
 
-This build uses a **new signing key**. Android will refuse an in-place update over a build signed with the previous key. Uninstall the old bDSU first, then install 1.5.0. Downloaded ROM files are not removed by uninstalling the app.
+1.6.0 is signed with the same key as 1.5.0, so it installs **in place** over 1.5.0 and keeps your settings. Builds older than 1.5.0 used a different key: uninstall those first. Downloaded ROM files are not removed by uninstalling the app.
 
 ---
 
@@ -95,7 +142,7 @@ This build uses a **new signing key**. Android will refuse an in-place update ov
 Verify the download with:
 
 ```bash
-apksigner verify --print-certs bDSU-1.5.0.apk
+apksigner verify --print-certs bDSU-1.6.0.apk
 ```
 
 ---

@@ -4,7 +4,7 @@
 
 ## Screenshots
 
-Screens Captured on a Xiaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
+Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
 
 | Main screen | GSI ROM catalog |
 |---|---|
@@ -15,6 +15,39 @@ Screens Captured on a Xiaomi Redmi Note 9 Pro running Android 17 (API 37) with b
 | <img src="screenshots/03-settings.jpg" width="240" alt="bDSU settings showing version 1.5.0 and optional root"> | <img src="screenshots/04-easter-egg.jpg" width="240" alt="bDSU hidden easter egg overlay"> |
 
 More detail in [`screenshots/README.md`](screenshots/README.md).
+
+### What's new in 1.6.0
+
+#### 🐞 Root-mode install fix (local `.img.xz`)
+
+* **Root installs no longer fail after the DSU dialog appears.** The compressed payload is now staged in `/data/local/tmp` — the path AOSP documents and the one `gsid` can always read — instead of public Download. A file written there by `su` could be root-owned and unreadable to `com.android.dynsystem`, which is why the exact same file worked through Shizuku but failed in Root mode.
+* **The compressor is detached from the `su` session** (`setsid -w`, with `nohup` fallback), so it can no longer be killed mid-write.
+* **Every package is verified before launch** with `gzip -t`, then `chmod 644` (and `chown system:system` under root).
+* **Real failure detection.** After launching, bDSU watches `gsid` for a genuine `Permission denied`/`EACCES` on this exact payload instead of trusting `am`'s exit code.
+* **Automatic backend retry.** If a launch fails, bDSU retries once through the other backend (root ↔ Shizuku) and reuses the already-verified package.
+
+#### 🗂️ Remote ROM catalog
+
+* The catalog is now fetched from `https://ayzlol.github.io/bdsu-adb-dsu/catalog.json` with ETag caching, so new GSIs appear without an APK update.
+* Every entry is validated before use: HTTPS `github.com/.../releases/download/...` only, a real 64-hex SHA-256, a positive byte size, and non-empty family/version/Android/architecture. Invalid entries are dropped, never installed.
+* 64 KB body cap, 200-entry cap, last-good cache fallback, and the baked-in list when offline.
+* New **Refresh ROM list** row shows whether the catalog is remote or built-in.
+
+#### 🌀 You're running a GSI
+
+* bDSU detects `ro.gsid.image_running` and shows a **You're running a GSI** card naming the build it launched.
+* Explains that nothing was flashed and one reboot returns to stock, with a **Reboot to stock** action and confirmation.
+* Automatically cleans up staged images and old packages after the DSU boots.
+
+#### 🤖 Android 17 entries
+
+* Added the verified **LineageOS 24.0 (Android 17)** Vanilla and GApps builds, with the exact byte sizes and SHA-256 values published on the upstream release.
+
+#### 🎨 Three themes (colours only)
+
+* **Material You** (default on Android 12+), **MIUIX** (HyperOS-style white/ink + HyperOS blue), and **Frosted** (translucent panels over a blurred wash).
+* On Android 10–11, or with **Use phone colors** off, the fallback is a neutral **gray-white paper** palette (`#FAFAFA`/`#1C1B1F`, muted slate-blue accent) instead of the old neon blue.
+* Only colours/style change — the layout and menus are untouched.
 
 ### What's new in 1.5.0
 

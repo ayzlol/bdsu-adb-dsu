@@ -4,7 +4,7 @@ This document records how the current bDSU catalog is organized and what maintai
 
 ## Current catalog sources
 
-The current catalog contains 29 entries grouped into 11 families. The release assets are hosted in these upstream GitHub repositories:
+The current catalog contains 31 entries grouped into 11 families. The baked-in list ships with the APK; at runtime bDSU also refreshes it from the project site's `catalog.json` (see *Remote catalog* below). The release assets are hosted in these upstream GitHub repositories:
 
 | Family | Upstream repository | Catalog entries |
 |---|---|---|
@@ -12,7 +12,7 @@ The current catalog contains 29 entries grouped into 11 families. The release as
 | DerpFest | [`KoysX/treble_DerpFest_GSI`](https://github.com/KoysX/treble_DerpFest_GSI), [`Doze-off/DerpFest_treble`](https://github.com/Doze-off/DerpFest_treble) | Android 14 (KoysX) and Android 16 (Doze-off) builds. |
 | ArrowOS | [`naz664/ArrowOS_gsi`](https://github.com/naz664/ArrowOS_gsi) | Android 13 arm64 bgN/bvN builds, including Slim. |
 | crDroid | [`naz664/crDroid_gsi`](https://github.com/naz664/crDroid_gsi), [`Doze-off/crdroid_gsi_treble`](https://github.com/Doze-off/crdroid_gsi_treble) | crDroid 10.13 Android 15 builds from naz664; crDroid 12.12 Android 16 Vanilla from Doze-off. |
-| LineageOS | [`Doze-off/lineage_treble`](https://github.com/Doze-off/lineage_treble) | LineageOS 23.2 Android 16 vanilla, microG, and GApps builds. |
+| LineageOS | [`Doze-off/lineage_treble`](https://github.com/Doze-off/lineage_treble), [`eyzner/LineageOS-GSI`](https://github.com/eyzner/LineageOS-GSI) | LineageOS 23.2 Android 16 vanilla, microG, and GApps builds (Doze-off); LineageOS 24.0 Android 17 vanilla and GApps builds (eyzner). |
 | PixelOS | [`Doze-off/PixelOS_GSI_treble`](https://github.com/Doze-off/PixelOS_GSI_treble) | PixelOS 16.2 Android 16 arm64-ab build. |
 | VoltageOS | [`Doze-off/voltage_a16_treble`](https://github.com/Doze-off/voltage_a16_treble) | VoltageOS 5.11 Android 16 arm64-ab EXT4 build. |
 | Clover | [`Doze-off/Clover_treble`](https://github.com/Doze-off/Clover_treble) | Clover 3.11 Android 16 arm64-ab Vanilla/GApps builds. |
@@ -33,12 +33,26 @@ digest of the bytes served by the release-download URL. The values are:
 | PixelOS 16.2 (2026-06-28) | 1,443,102,408 | `d159c206695722765de147ec59de10c1c2d130e218aa034fb40f4f6fd3727752` |
 | VoltageOS 5.11 EXT4 (2026-07-11 hotfix) | 896,814,284 | `0cae08c3d51020cf556e369a8294f26b7f3fb99f66fd9f4982d738e7cfbd8efd` |
 | crDroid 12.12 Vanilla (2026-09-22) | 974,151,100 | `b0797c0c93b7fbfbae4cec0e7440fd6f0527abbbc891cc57ac186445d5ef5871` |
+| LineageOS 24.0 Vanilla, Android 17 (2026-11-04) | 1,103,247,616 | `74421e2d5e7b6a42d5a9d14af4336ee8e1a342de7e38884eac567ece69e4bcc2` |
+| LineageOS 24.0 GApps, Android 17 (2026-11-04) | 1,443,798,796 | `79bf077ea55f083a78cfd182cc9148bb9a222a00f1cb6de96354974264f82bc3` |
 
 Some Doze-off Android 16 releases include an upstream note that very old devices
 may need an upstream `init` file to boot under DSU. bDSU does not install that
 file automatically; users must follow the ROM maintainer's guidance. A valid
 download URL and digest do not establish device compatibility.
 
+
+## Remote catalog
+
+`website/catalog.json` is generated from `romCatalog` and deployed with the site. At runtime bDSU fetches `https://ayzlol.github.io/bdsu-adb-dsu/catalog.json` with an `ETag`/`If-None-Match` cache, the same trust model as the existing update checker.
+
+The client fails closed:
+
+- At most 64 KB of body and 200 entries are accepted.
+- `schema` must be `1`, and `min_app_version_code` must not exceed the running build.
+- Each entry must have a non-empty `family`, `version`, `android`, and `arch`, a positive integer `size`, a 64-hex `sha256`, and a URL accepted by `isAllowedRomUrl()` (HTTPS, host `github.com`, path containing `/releases/download/`).
+- Invalid entries are dropped individually; if the whole document is unusable the last good cached copy is used, and failing that the baked-in `romCatalog`.
+- A remote catalog can therefore add or update vetted GitHub-hosted builds, but cannot introduce non-GitHub mirrors or unchecked digests.
 
 ## Catalog behavior
 

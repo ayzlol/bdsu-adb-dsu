@@ -1,0 +1,286 @@
+{
+  "schema": 1,
+  "updated": "2026-12-09",
+  "min_app_version_code": 124,
+  "roms": [
+    {
+      "family": "AOSP",
+      "version": "16.0 • 2025-06-25 • Vanilla",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 882462536,
+      "url": "https://github.com/ponces/treble_aosp/releases/download/v2025.06.25/aosp-arm64-ab-vanilla-16.0-20250625.img.xz",
+      "sha256": "f3abc15e85fb3d8050881c0710259f8e12baf8fd5cf05598e672073b7816c831"
+    },
+    {
+      "family": "AOSP",
+      "version": "16.0 • 2025-06-25 • GApps",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1530400108,
+      "url": "https://github.com/ponces/treble_aosp/releases/download/v2025.06.25/aosp-arm64-ab-gapps-16.0-20250625.img.xz",
+      "sha256": "dec9b30e5419548731bb3f796a1a62a0838b49801cf1060571fd7535d8ec0a40"
+    },
+    {
+      "family": "AOSP",
+      "version": "15.0 • 2025-05-13 • Vanilla",
+      "android": "Android 15",
+      "arch": "arm64-ab",
+      "size": 858600692,
+      "url": "https://github.com/ponces/treble_aosp/releases/download/v2025.05.13/aosp-arm64-ab-vanilla-15.0-20250513.img.xz",
+      "sha256": "031db8beea9333843a0e1ff5e702d385e33d63d015091b4cc1a1260f4d2e8aaa"
+    },
+    {
+      "family": "AOSP",
+      "version": "15.0 • 2025-05-13 • GApps",
+      "android": "Android 15",
+      "arch": "arm64-ab",
+      "size": 1488840956,
+      "url": "https://github.com/ponces/treble_aosp/releases/download/v2025.05.13/aosp-arm64-ab-gapps-15.0-20250513.img.xz",
+      "sha256": "a74775acbb9bc91d7f9ef13c4691865bcc37d9bf249c2538dbeec82a13657fa0"
+    },
+    {
+      "family": "LineageOS",
+      "version": "24.0 • 2026-11-04 • Vanilla",
+      "android": "Android 17",
+      "arch": "arm64-ab",
+      "size": 1103247616,
+      "url": "https://github.com/eyzner/LineageOS-GSI/releases/download/lineage-24.0-20261104/LINEAGEOS24-VANILLA-EROFS.img.xz",
+      "sha256": "74421e2d5e7b6a42d5a9d14af4336ee8e1a342de7e38884eac567ece69e4bcc2"
+    },
+    {
+      "family": "LineageOS",
+      "version": "24.0 • 2026-11-04 • GApps",
+      "android": "Android 17",
+      "arch": "arm64-ab",
+      "size": 1443798796,
+      "url": "https://github.com/eyzner/LineageOS-GSI/releases/download/lineage-24.0-20261104/LINEAGEOS24-GAPPS-EROFS.img.xz",
+      "sha256": "79bf077ea55f083a78cfd182cc9148bb9a222a00f1cb6de96354974264f82bc3"
+    },
+    {
+      "family": "DerpFest",
+      "version": "14.0 • 2024-02-12 • Full",
+      "android": "Android 14",
+      "arch": "arm64-bgN",
+      "size": 1819159984,
+      "url": "https://github.com/KoysX/treble_DerpFest_GSI/releases/download/v2024.02.12/DerpFest-arm64_bgN-14.0-unofficial-20240212.img.xz",
+      "sha256": "868a2dc0d7e7fb5ea1ebd1b11d7755a2d4af82c74fbfd1c9f92a12b3294963e8"
+    },
+    {
+      "family": "DerpFest",
+      "version": "14.0 • 2024-02-12 • Mini",
+      "android": "Android 14",
+      "arch": "arm64-bgN",
+      "size": 1625299652,
+      "url": "https://github.com/KoysX/treble_DerpFest_GSI/releases/download/v2024.02.12/DerpFest-arm64_bgN-mini-14.0-unofficial-20240212.img.xz",
+      "sha256": "483bb325b01b5cd9ef0e43ef926754417d601fbffec9da6087792380dba6e0d8"
+    },
+    {
+      "family": "DerpFest",
+      "version": "14.0 • 2024-02-12 • Pico",
+      "android": "Android 14",
+      "arch": "arm64-bgN",
+      "size": 1472843916,
+      "url": "https://github.com/KoysX/treble_DerpFest_GSI/releases/download/v2024.02.12/DerpFest-arm64_bgN-pico-14.0-unofficial-20240212.img.xz",
+      "sha256": "286734dd459adea5b0566bbbc6c14f95b30f17ae1023c913d1dddcd671c13595"
+    },
+    {
+      "family": "ArrowOS",
+      "version": "13.1 • 2023-10-28 • bgN Slim",
+      "android": "Android 13",
+      "arch": "arm64-bgN",
+      "size": 1061881772,
+      "url": "https://github.com/naz664/ArrowOS_gsi/releases/download/v2023.10.28/ArrowOS-13.1-arm64_bgN-slim-Unofficial.img.xz",
+      "sha256": "b20e7cd77e414712d87c82c6bb60ff580c1ee79f83e480a264279a9d2c498560"
+    },
+    {
+      "family": "ArrowOS",
+      "version": "13.1 • 2023-10-28 • bgN",
+      "android": "Android 13",
+      "arch": "arm64-bgN",
+      "size": 1273314792,
+      "url": "https://github.com/naz664/ArrowOS_gsi/releases/download/v2023.10.28/ArrowOS-13.1-arm64_bgN-Unofficial.img.xz",
+      "sha256": "477f3232eb35f8c6b3b7cd1b742ec5ad5c2d0acd8105b306c7d25381cedf5df3"
+    },
+    {
+      "family": "ArrowOS",
+      "version": "13.1 • 2023-10-28 • bvN",
+      "android": "Android 13",
+      "arch": "arm64-bvN",
+      "size": 890913348,
+      "url": "https://github.com/naz664/ArrowOS_gsi/releases/download/v2023.10.28/ArrowOS-13.1-arm64_bvN-Unofficial.img.xz",
+      "sha256": "6d76156679f88b92817d71c371061f1232671d4ade0027a9bf51206345fe82cd"
+    },
+    {
+      "family": "crDroid",
+      "version": "10.13 • 2025-03-08 • bgN Slim",
+      "android": "Android 15",
+      "arch": "arm64-bgN",
+      "size": 1194893352,
+      "url": "https://github.com/naz664/crDroid_gsi/releases/download/v2025.03.08/crDroid-10.13-arm64_bgN-slim-Unofficial.img.xz",
+      "sha256": "0a403c4de120adbb15e7219f7c2acc59337e6d7fc995eaf4ace7e9267e25a0dc"
+    },
+    {
+      "family": "crDroid",
+      "version": "10.13 • 2025-03-08 • bgN",
+      "android": "Android 15",
+      "arch": "arm64-bgN",
+      "size": 1216015448,
+      "url": "https://github.com/naz664/crDroid_gsi/releases/download/v2025.03.08/crDroid-10.13-arm64_bgN-Unofficial.img.xz",
+      "sha256": "66d8ab9a2120889c71ea0b85d31939ad9fc35afe5ce46f10641cb2479aa954a7"
+    },
+    {
+      "family": "crDroid",
+      "version": "10.13 • 2025-03-08 • bvN",
+      "android": "Android 15",
+      "arch": "arm64-bvN",
+      "size": 979735120,
+      "url": "https://github.com/naz664/crDroid_gsi/releases/download/v2025.03.08/crDroid-10.13-arm64_bvN-Unofficial.img.xz",
+      "sha256": "fe9681c711119472df778c1563fb72f97dba4821ad8e6aa21c434c29f7931979"
+    },
+    {
+      "family": "LineageOS",
+      "version": "23.2 • 2026-06-03 • Vanilla",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 854786220,
+      "url": "https://github.com/Doze-off/lineage_treble/releases/download/2026-06-03/LineageOS-23.2_GSI_treble_arm64-ab-VANILLA-20260603.img.xz",
+      "sha256": "87e0cb60d47d389f9995981581ba1285988e28ecf26f49e606044c1eeef8e89b"
+    },
+    {
+      "family": "LineageOS",
+      "version": "23.2 • 2026-06-03 • microG",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 932737388,
+      "url": "https://github.com/Doze-off/lineage_treble/releases/download/2026-06-03/LineageOS-23.2_GSI_treble_arm64-ab-MICROG-20260603.img.xz",
+      "sha256": "56b84d5f68219d63615ce7abffcf7ca86d99aa44f9e2e270a0ad67010f4f5c91"
+    },
+    {
+      "family": "LineageOS",
+      "version": "23.2 • 2026-06-03 • GApps",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1092196308,
+      "url": "https://github.com/Doze-off/lineage_treble/releases/download/2026-06-03/LineageOS-23.2_GSI_treble_arm64-ab-GAPPS-20260603.img.xz",
+      "sha256": "14c263ef67228060046fcb08b0277775b99a93dfb7755f5621a33363a0d3f394"
+    },
+    {
+      "family": "PixelOS",
+      "version": "16.2 • 2026-06-28 • Official",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1443102408,
+      "url": "https://github.com/Doze-off/PixelOS_GSI_treble/releases/download/2026-06-28/PixelOS-16.2-GSI_treble_arm64-ab-20260628.img.xz",
+      "sha256": "d159c206695722765de147ec59de10c1c2d130e218aa034fb40f4f6fd3727752"
+    },
+    {
+      "family": "VoltageOS",
+      "version": "5.11 • 2026-07-11 • EXT4",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 896814284,
+      "url": "https://github.com/Doze-off/voltage_a16_treble/releases/download/2026-07-11-hotfix/Voltage-5.11-GSI_treble_arm64-ab-EXT4-20260711-hotfix.img.xz",
+      "sha256": "0cae08c3d51020cf556e369a8294f26b7f3fb99f66fd9f4982d738e7cfbd8efd"
+    },
+    {
+      "family": "crDroid",
+      "version": "12.12 • 2026-09-22 • Vanilla",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 974151100,
+      "url": "https://github.com/Doze-off/crdroid_gsi_treble/releases/download/2026-09-22/crDroid-12.12-GSI_treble_arm64-ab-VANILLA-20260922.img.xz",
+      "sha256": "b0797c0c93b7fbfbae4cec0e7440fd6f0527abbbc891cc57ac186445d5ef5871"
+    },
+    {
+      "family": "Clover",
+      "version": "3.11 • 2026-06-11 • Vanilla",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 894357204,
+      "url": "https://github.com/Doze-off/Clover_treble/releases/download/2026-06-11/Clover-3.11-GSI_treble_arm64-ab-VANILLA-20260611.img.xz",
+      "sha256": "70222a3f0641e4c3ba781c7cc121ae637f7fa978e179540658ce5ba6fb7b4ae3"
+    },
+    {
+      "family": "Clover",
+      "version": "3.11 • 2026-06-11 • GApps",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1433604712,
+      "url": "https://github.com/Doze-off/Clover_treble/releases/download/2026-06-11/Clover-3.11-GSI_treble_arm64-ab-GAPPS-20260611.img.xz",
+      "sha256": "eb830f314ef55d2a2d029847765a964c86c79f9a354538549efb14b0b1ef858b"
+    },
+    {
+      "family": "Evolution X",
+      "version": "11.11 • 2026-09-20 • Vanilla",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1160507536,
+      "url": "https://github.com/Doze-off/EvoX_treble/releases/download/2026-09-20/EvoX-11.11-GSI_treble_arm64-ab-VANILLA-20260920.img.xz",
+      "sha256": "f3f8bc5a3863ebb40aafff4adcd242df1f30627eded88cb9d1688affd8353705"
+    },
+    {
+      "family": "Evolution X",
+      "version": "11.11 • 2026-09-20 • GApps",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1537972692,
+      "url": "https://github.com/Doze-off/EvoX_treble/releases/download/2026-09-20/EvoX-11.11-GSI_treble_arm64-ab-GAPPS-20260920.img.xz",
+      "sha256": "a538369f62d3f7779a7c9b1cc503f9dc776b50ef114d8e77a87afd96088e70a3"
+    },
+    {
+      "family": "Halcyon",
+      "version": "15.1 • 2025-06-08 • bgN",
+      "android": "Android 15",
+      "arch": "arm64-bgN",
+      "size": 971344876,
+      "url": "https://github.com/Doze-off/halcyon_treble/releases/download/2025-06-08/Halcyon-15.1_treble_arm64_bgN-ab.img.xz",
+      "sha256": "6887d0f7b803c6b70592d10b2317b189be68a7d4832526864e4d3ef89f6f884b"
+    },
+    {
+      "family": "Halcyon",
+      "version": "15.1 • 2025-06-08 • bvN",
+      "android": "Android 15",
+      "arch": "arm64-bvN",
+      "size": 744864148,
+      "url": "https://github.com/Doze-off/halcyon_treble/releases/download/2025-06-08/Halcyon-15.1_treble_arm64_bvN-ab.img.xz",
+      "sha256": "f110e21737aba1309a10c33d8507ae56ab8ab316f4026f77858f334fb00ec58b"
+    },
+    {
+      "family": "YAAP",
+      "version": "16.2 • 2026-05-17 • Vanilla",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 927730996,
+      "url": "https://github.com/Doze-off/YAAP_treble/releases/download/2026-05-17/YAAP-16.2_GSI_treble_arm64-ab_VANILLA-20260517.img.xz",
+      "sha256": "f2663acbf437d44bf74148b6d671a3d5056df275cd6dd02dc213845762bf6e51"
+    },
+    {
+      "family": "YAAP",
+      "version": "16.2 • 2026-05-17 • GApps",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1128428924,
+      "url": "https://github.com/Doze-off/YAAP_treble/releases/download/2026-05-17/YAAP-16.2_GSI_treble_arm64-ab_GAPPS-20260517.img.xz",
+      "sha256": "5604ce6dfbee8f8c3548ff8cf2e20b7754de3f153965e6bf9ea772474da1abc8"
+    },
+    {
+      "family": "DerpFest",
+      "version": "16.2 • 2026-07-19 • GApps",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 1703385244,
+      "url": "https://github.com/Doze-off/Derpfest_treble/releases/download/2026-07-19/Derpfest-16.2-GSI_treble_arm64-ab-GAPPS-Official-20260719.img.xz",
+      "sha256": "fa3fa6b463a2caeec319d30dacab052e00270e16aafb1ec6edd1906eaaf79ce0"
+    },
+    {
+      "family": "DerpFest",
+      "version": "16.2 • 2026-07-19 • GApps EROFS",
+      "android": "Android 16",
+      "arch": "arm64-ab",
+      "size": 2027535448,
+      "url": "https://github.com/Doze-off/Derpfest_treble/releases/download/2026-07-19/Derpfest-16.2-GSI_treble_arm64-ab-GAPPS-EROFS-Official-20260719.img.xz",
+      "sha256": "3d92c4fcfcbec6299560027948019b45b4b0fb504f6a24281b9b8f5d857331e5"
+    }
+  ]
+}

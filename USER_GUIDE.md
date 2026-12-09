@@ -65,7 +65,7 @@ Settings include:
 - **Use SD card for DSU staging:** available when removable app-specific storage is detected. It is off by default. This is for temporary image staging, not for moving DSU userdata.
 - **System DSU Loader screens:** an optional system setting controlled through Shizuku on supported builds.
 
-The catalog currently contains 29 builds across 11 ROM families (AOSP, DerpFest, ArrowOS, crDroid, LineageOS, PixelOS, VoltageOS, Clover, Evolution X, Halcyon, YAAP). Catalog entries use published SHA-256 digests, but a valid digest is not a compatibility guarantee.
+The catalog currently contains 31 builds across 11 ROM families (AOSP, DerpFest, ArrowOS, crDroid, LineageOS, PixelOS, VoltageOS, Clover, Evolution X, Halcyon, YAAP), up to Android 17. It ships with the app and is also refreshed from the project site, so new builds appear without an APK update. Catalog entries use published SHA-256 digests, but a valid digest is not a compatibility guarantee.
 
 A device may expose removable storage to the app but not to the Shizuku shell process. If SD staging cannot be read or used, bDSU may retry from internal app-specific storage. Ensure internal storage has enough room for this fallback.
 
@@ -77,9 +77,9 @@ A device may expose removable storage to the app but not to the Shizuku shell pr
 4. Watch the progress panel for verification, decompression/copying, staging, and launch status. The same English phase messages are also shown in an ongoing **DSU operations** notification so you can leave the app while a large image is prepared; allow notifications on Android 13+ if you want to see them.
 5. When Android's DSU verification/installer screen appears, review its information and follow its instructions. bDSU does not silently reboot the phone.
 
-The app prepares the image in app-specific staging. Depending on image type and device support, it may use an optimized path, including converting an XZ image to gzip in one pass. The primary launch route places a gzip payload in the public Downloads directory and starts Android's DSU VerificationActivity through root or Shizuku. If that route fails, the app may try a legacy launch using the staged image. Files needed by the system installer are not removed immediately after the confirmation screen is opened.
+The app prepares the image in app-specific staging. Depending on image type and device support, it may use an optimized path, including converting an XZ image to gzip in one pass. The launch route then places the gzip payload in `/data/local/tmp` — the location AOSP documents for DSU payloads and the one the system installer can always read — and starts Android's DSU VerificationActivity through root or Shizuku. After launch bDSU checks the `gsid` log for this payload and, if the system rejected it, retries once through the other backend (root ↔ Shizuku) with the same verified package. If that fails, the app may try a legacy launch using the staged image. Files needed by the system installer are not removed immediately after the confirmation screen is opened.
 
-Do not delete staging files or force-stop bDSU while installation is preparing the image. Keep sufficient free space in public Downloads as well as in the selected staging location.
+Do not delete staging files or force-stop bDSU while installation is preparing the image. Keep sufficient free space in internal storage and in the selected staging location.
 
 ## Downloads, errors, and recovery
 

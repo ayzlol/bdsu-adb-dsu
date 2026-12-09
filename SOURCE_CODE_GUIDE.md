@@ -28,7 +28,7 @@ The project is licensed under GPL-3.0-or-later; see [`LICENSE`](LICENSE). Third-
 
 ### ROM catalog and selection
 
-`RomOption` describes a catalog item: family, display/version label, Android version, architecture label, expected compressed byte size, release URL, SHA-256 digest, and minimum API metadata. `romCatalog` currently contains 29 entries grouped into 11 families in the UI. The UI shows the catalog unfiltered; the architecture and labels are informational and should not be treated as an automatic compatibility check.
+`RomOption` describes a catalog item: family, display/version label, Android version, architecture label, expected compressed byte size, release URL, SHA-256 digest, and minimum API metadata. `romCatalog` currently contains 31 entries grouped into 11 families in the UI, and `RomCatalogStore` can refresh the list from the deployed `website/catalog.json` (validated, ETag-cached). The UI shows the catalog unfiltered; the architecture and labels are informational and should not be treated as an automatic compatibility check.
 
 Before a catalog download is queued, `isAllowedRomUrl()` restricts its URL to HTTPS GitHub release-download paths. When updating the catalog, maintainers should independently check that the upstream asset exists and that its URL, file size, digest, architecture, and release information all correspond to the same file. A digest must be a complete 64-character hexadecimal SHA-256 value.
 
@@ -46,7 +46,7 @@ Local files are intentionally treated differently: the user selects and supplies
 
 The UI uses Android's document picker (`ActivityResultContracts.OpenDocument`). File names are checked with `isSupportedLocalRomName()`. Currently accepted suffixes are `.img`, `.img.xz`, and `.img.gz` (case-insensitive). The name is not a substitute for validating that the selected file is a usable GSI; users should only select images they trust.
 
-The selected URI is retained with a persistable read permission when the document provider supports it. The local installation flow can copy an uncompressed `.img`, decompress `.img.xz` using Tukaani XZ, or decompress `.img.gz` in the generic staging path. A sufficiently large `.img.gz` with a readable gzip trailer can use a direct-copy public-Downloads path before falling back to the generic pipeline. Catalog `.xz` images also have an optimized single-pass XZ-to-gzip route; if it cannot launch DSU, the general staging/launch pipeline is used.
+The selected URI is retained with a persistable read permission when the document provider supports it. The local installation flow can copy an uncompressed `.img`, decompress `.img.xz` using Tukaani XZ, or decompress `.img.gz` in the generic staging path. Compressed payloads are staged in `/data/local/tmp` for both backends, verified with `gzip -t`, and made world-readable (`chmod 644`, plus `chown system:system` under root) before launch. Catalog `.xz` images also have an optimized single-pass XZ-to-gzip route; if it cannot launch DSU, the general staging/launch pipeline is used.
 
 ### Privileged shell boundary: Shizuku or root
 

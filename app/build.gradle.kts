@@ -31,8 +31,8 @@ android {
         applicationId = "com.ayzlol.bdsu"
         minSdk = 29
         targetSdk = 34
-        versionCode = 123
-        versionName = "1.5.0"
+        versionCode = 124
+        versionName = "1.6.0"
     }
     buildTypes {
         debug {
@@ -77,7 +77,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
-    composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
+    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
 }
 
 dependencies {
