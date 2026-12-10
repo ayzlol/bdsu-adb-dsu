@@ -1,7 +1,7 @@
 ================================================================================
  bDSU (adb-dsu) — MODIFICATION NOTICE
- Version 1.5.0 (versionCode 123)
- Modification date: 2026-12-08
+ Version 1.6.2 (versionCode 126)
+ Modification date: 2026-12-10
 ================================================================================
 
 bDSU - Android DSU sideloader
@@ -28,6 +28,85 @@ PARTICULAR PURPOSE. See the GNU General Public License for more details.
 The changes below were prepared by the bDSU maintenance work. They are
 released under the same GPL-3.0-or-later terms as the rest of the project.
 No warranty is added or removed by this notice.
+
+--------------------------------------------------------------------------------
+ SUMMARY OF THE 1.6.0-1.6.2 CHANGE SETS
+--------------------------------------------------------------------------------
+
+1.6.0 — remote catalog, GSI-running mode, Android 17, themes
+   * Remote ROM catalog. The 31-build list is fetched from
+     https://ayzlol.github.io/bdsu-adb-dsu/catalog.json with ETag/If-None-Match
+     caching, a 64 KB body cap, a 200-entry cap, last-good cache fallback and
+     the baked-in list when offline. Every entry is validated before use:
+     HTTPS github.com/.../releases/download/... only, real 64-hex SHA-256,
+     positive byte size, non-empty family/version/Android/architecture.
+   * "You're running a GSI" mode. `isGsiRunning()` reads ro.gsid.image_running
+     and `gsid.image_installed`; `GsiRunningCard` names the launched build,
+     explains that nothing was flashed, offers "Reboot to stock", and
+     `cleanupAfterGsiBoot()` (6-hour guard) removes staged images.
+   * Android 17 catalog entries: the verified LineageOS 24.0 Vanilla and GApps
+     builds (no pure-AOSP Android 17 GSI is published). Sizes and SHA-256 values
+     were taken from the upstream release assets; nothing was invented.
+   * Theme styles: Material You (default on Android 12+), MIUIX and Frosted.
+     MIUIX and Frosted are palette/backdrop swaps only. With dynamic colour off
+     or unavailable (Android 10-11) the app falls back to a neutral gray-white
+     paper palette (#FAFAFA surfaces, #1C1B1F ink, muted slate-blue accent).
+     No screen branches on the theme for layout or menus.
+   * Version: versionCode 123 -> 124, versionName "1.5.0" -> "1.6.0".
+
+1.6.1 — DSU install hotfix (public Download staging)
+   * 1.6.0 staged the gzip payload in /data/local/tmp. That path is labelled
+     shell_data_file, and AOSP sepolicy contains
+       neverallow system_app shell_data_file:dir  { no_w_dir_perms open search read };
+       neverallow system_app shell_data_file:file { open read ioctl lock };
+     com.android.dynsystem declares android:sharedUserId="android.uid.system",
+     so InstallationAsyncTask runs in system_app. Its first step,
+     verifyAndPrepare() -> new URL(mUrl).openStream(), failed with EACCES and the
+     system reported "install failed" about 0.1 s after the install started.
+   * `launchDsuDocumentedFlow`, `copyLocalGzToDownload` (local .img.gz fast path)
+     and `stageDownloadAsGz` (catalog .xz -> gzip) stage in public Download
+     again. Public Download is the FUSE mount `app.te` grants to every appdomain
+     (including system_app). `chmod 644` is kept; `chown system:system` is
+     best-effort and also runs in the launch command, so a root-created file with
+     umask 077 is readable by uid 1000.
+   * Failure detection now watches the process that actually opens the payload.
+     `payloadReadFailures()` counts EACCES / "permission denied" / "open failed"
+     / FileNotFound / "no such file" log lines that name this exact payload, and
+     `confirmDsuLaunchStarted()` only fails when that count rises above the
+     pre-launch baseline. The old gsid log check was removed: gsid receives the
+     install directory, never the payload path.
+   * /data/local/tmp leftovers from 1.6.0 are still swept on launch.
+   * Version: versionCode 124 -> 125, versionName "1.6.0" -> "1.6.1".
+
+1.6.2 — white Download button
+   * The ROM catalog's "Download ROM" sheet used a borderless TextButton whose
+     label was `onPrimary` on the dialog surface, so it was dark-on-dark in the
+     dark palettes and white-on-white in the light ones. The confirm action is
+     now a filled Button with a white container, ink content (0xFF1C1B1F) and a
+     hairline onSurface outline. It stays legible in Material You, MIUIX,
+     Frosted and the gray-white fallback. Only that button changed.
+   * Version: versionCode 125 -> 126, versionName "1.6.1" -> "1.6.2".
+
+Files changed across 1.6.0-1.6.2:
+  app/src/main/java/com/bdsu/app/MainActivity.kt
+      Catalog client and validation, GSI-running card/cleanup, theme presets,
+      payload staging, payloadReadFailures(), confirmDsuLaunchStarted(), and the
+      white Download button.
+  app/build.gradle.kts
+      versionCode 123 -> 126, versionName "1.5.0" -> "1.6.2".
+  website/catalog.json
+      New remote catalog: schema 1, 31 entries, min_app_version_code 124.
+  website/index.html, README.md, RELEASE_NOTES.md, USER_GUIDE.md,
+  SOURCE_CODE_GUIDE.md, ROM_SOURCES.md
+      Documentation for the catalog, themes, Android 17 entries, the 1.6.1
+      sepolicy root cause and the 1.6.2 button.
+  MODIFICATIONS.txt
+      This notice, extended for 1.6.0-1.6.2.
+
+No new runtime permissions were introduced in 1.6.0-1.6.2. No new third-party
+libraries were added: the remote catalog uses HttpURLConnection and the existing
+kotlinx-coroutines; the UI uses the already-present Compose Material 3, foundation
+and ui libraries.
 
 --------------------------------------------------------------------------------
  0. SUMMARY OF THE 1.5.0 CHANGE SET
@@ -656,9 +735,12 @@ No user-facing feature, ROM entry, icon or license file was removed.
 Repository: https://github.com/ayzlol/bdsu-adb-dsu
 
 The complete corresponding source for this modified version is the repository
-contents at version 1.3.6, including this notice. If you received a binary
-without the source, the GPL gives you the right to obtain the corresponding
-source from the distributor.
+tree at tag v1.6.2, including this notice. The same tree is attached to the
+v1.6.2 GitHub release as bDSU-1.6.2-source.tar.gz and
+bDSU-1.6.2-source.zip, with a bDSU-1.6.2.patch diff against v1.6.1. GitHub also
+generates "Source code" archives for the tag. If you received a binary without
+the source, the GPL gives you the right to obtain the corresponding source from
+the distributor.
 
 ================================================================================
  End of MODIFICATIONS.txt

@@ -3,6 +3,12 @@
  * bDSU - Android DSU sideloader
  * Copyright (C) 2025-2026 unfayd and ayzlol (the_pan)
  *
+ * Modified: 2026-12-10 (bDSU 1.6.2)
+ *   Remote ETag-cached ROM catalog, GSI-running detection/cleanup, Material You
+ *   / MIUIX / Frosted theme presets, public-Download DSU payload staging (the
+ *   1.6.1 sepolicy fix) and a white catalog Download button. See
+ *   MODIFICATIONS.txt for the itemized GPL-3.0 section 5(a) notice.
+ *
  * Modified: 2026-11-09 (bDSU 1.3.6)
  *   Added live fast-mode MB/s/ETA detail, partial-export cleanup, bDSU-tagged
  *   file names with name-based SHA-256 verification, and a public-Download DSU
