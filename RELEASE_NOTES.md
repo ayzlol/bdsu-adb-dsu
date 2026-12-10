@@ -64,6 +64,21 @@ staged in public Download.
 - **Old `/data/local/tmp` leftovers are still swept** on launch, so 1.6.0 users
   recover their disk space automatically.
 
+### Code changes in 1.6.1
+
+| Area | Change |
+|------|--------|
+| `MainActivity.kt` | Payload staging back to public Download in `launchDsuDocumentedFlow`, `copyLocalGzToDownload` and `stageDownloadAsGz`; `chown system:system` folded into the launch command; `payloadReadFailures()` baseline + reworked `confirmDsuLaunchStarted()` that watches the process that actually opens the payload. |
+| `app/build.gradle.kts` | `versionCode 125`, `versionName "1.6.1"`. |
+| Docs | README, RELEASE_NOTES, USER_GUIDE and SOURCE_CODE_GUIDE corrected to the public-Download requirement and the sepolicy root cause. |
+
+### Code changes in 1.6.2
+
+| Area | Change |
+|------|--------|
+| `MainActivity.kt` | The "Download ROM" confirm button is a filled white `Button` with `Color(0xFF1C1B1F)` content and a hairline outline instead of an `onPrimary`-labelled `TextButton`. |
+| `app/build.gradle.kts` | `versionCode 126`, `versionName "1.6.2"`. |
+
 ### Remote ROM catalog
 
 Everything from 1.6.0 is unchanged: the catalog is fetched from
@@ -124,21 +139,6 @@ public Download and fixes the ownership angle with `chmod 644` plus a best-effor
 | `app/build.gradle.kts` | `versionCode 124`, `versionName "1.6.0"`. |
 | `website/catalog.json` | New remote catalog, generated from the baked-in list (31 entries, schema 1). |
 | `website/`, README | 1.6.0 copy, 31-build counts, gray-white fallback note, exact screenshot caption. |
-
-### Code changes in 1.6.1
-
-| Area | Change |
-|------|--------|
-| `MainActivity.kt` | Payload staging back to public Download in `launchDsuDocumentedFlow`, `copyLocalGzToDownload` and `stageDownloadAsGz`; `chown system:system` folded into the launch command; `payloadReadFailures()` baseline + reworked `confirmDsuLaunchStarted()` that watches the process that actually opens the payload. |
-| `app/build.gradle.kts` | `versionCode 125`, `versionName "1.6.1"`. |
-| Docs | README, RELEASE_NOTES, USER_GUIDE and SOURCE_CODE_GUIDE corrected to the public-Download requirement and the sepolicy root cause. |
-
-### Code changes in 1.6.2
-
-| Area | Change |
-|------|--------|
-| `MainActivity.kt` | The "Download ROM" confirm button is a filled white `Button` with `Color(0xFF1C1B1F)` content and a hairline outline instead of an `onPrimary`-labelled `TextButton`. |
-| `app/build.gradle.kts` | `versionCode 126`, `versionName "1.6.2"`. |
 
 ---
 
