@@ -1,10 +1,10 @@
-# bDSU 1.6.1 — Release Notes
+# bDSU 1.6.2 — Release Notes
 
 **bDSU** is an Android app that makes installing a GSI ROM through DSU (Dynamic System Updates) simple: pick a ROM from the catalog or a local file, let bDSU verify, package and hand it to the system DSU service, then reboot into it. Shizuku provides the shell access, with optional root as an alternative.
 
 - **App name:** bDSU
 - **Package:** `com.ayzlol.bdsu`
-- **Version:** 1.6.1 (versionCode 125)
+- **Version:** 1.6.2 (versionCode 126)
 - **Min SDK:** 29 (Android 10)
 - **Target SDK:** 34
 - **Website:** [ayzlol.github.io/bdsu-adb-dsu](https://ayzlol.github.io/bdsu-adb-dsu/)
@@ -12,9 +12,24 @@
 
 ---
 
-## What's new in 1.6.1
+## What's new in 1.6.2
 
-### Hotfix: local images failed ~0.1 s after the DSU install started
+### The catalog Download button is white
+
+In the ROM catalog, tapping a build opens the "Download ROM" sheet. Its
+confirm button was a borderless `TextButton` whose label used `onPrimary` on the
+dialog's surface. In the dark palettes that rendered as dark text on a dark
+background, and in the light ones as white text on white — the one button that
+starts a download was the hardest thing on the screen to read.
+
+It is now a filled **white** button with ink text and a hairline outline, so it
+stays legible in all three themes (Material You, MIUIX and Frosted) and on the
+gray-white fallback. Only that button changed; the sheet, the catalog and every
+other control are untouched.
+
+### 1.6.1 hotfix included
+
+#### Local images failed ~0.1 s after the DSU install started
 
 1.6.0 staged the gzip payload in `/data/local/tmp`. That path is labelled
 `shell_data_file`, and AOSP sepolicy contains an explicit rule:
@@ -57,14 +72,14 @@ validation, so new GSIs still appear without an APK update.
 
 ---
 
-## What was new in 1.6.0 (superseded by 1.6.1)
+## What was new in 1.6.0 (superseded by 1.6.2)
 
 ### Root-mode install fix (local `.img.xz`) — reverted
 
 1.6.0 tried to fix a root-mode failure by moving the payload to
 `/data/local/tmp`. The reasoning was that a payload written into public Download
 by `su` is root-owned. The move was wrong: `/data/local/tmp` is unreadable to
-`system_app` by policy, so it broke every backend on every device. 1.6.1 restores
+`system_app` by policy, so it broke every backend on every device. 1.6.1 restored
 public Download and fixes the ownership angle with `chmod 644` plus a best-effort
 `chown system:system`.
 
@@ -117,6 +132,13 @@ public Download and fixes the ownership angle with `chmod 644` plus a best-effor
 | `MainActivity.kt` | Payload staging back to public Download in `launchDsuDocumentedFlow`, `copyLocalGzToDownload` and `stageDownloadAsGz`; `chown system:system` folded into the launch command; `payloadReadFailures()` baseline + reworked `confirmDsuLaunchStarted()` that watches the process that actually opens the payload. |
 | `app/build.gradle.kts` | `versionCode 125`, `versionName "1.6.1"`. |
 | Docs | README, RELEASE_NOTES, USER_GUIDE and SOURCE_CODE_GUIDE corrected to the public-Download requirement and the sepolicy root cause. |
+
+### Code changes in 1.6.2
+
+| Area | Change |
+|------|--------|
+| `MainActivity.kt` | The "Download ROM" confirm button is a filled white `Button` with `Color(0xFF1C1B1F)` content and a hairline outline instead of an `onPrimary`-labelled `TextButton`. |
+| `app/build.gradle.kts` | `versionCode 126`, `versionName "1.6.2"`. |
 
 ---
 
@@ -172,7 +194,7 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 
 ## Installation
 
-1. Download `bDSU-1.6.1.apk` from this release.
+1. Download `bDSU-1.6.2.apk` from this release.
 2. Allow installs from your browser/file manager if prompted.
 3. Install and open bDSU.
 4. Connect Shizuku, or enable root and approve the request in your root manager.
@@ -181,7 +203,7 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 
 ### Upgrade note
 
-1.6.0 and 1.6.1 are signed with the same key as 1.5.0, so 1.6.1 installs **in place** over 1.5.0 or 1.6.0 and keeps your settings. Builds older than 1.5.0 used a different key: uninstall those first. Downloaded ROM files are not removed by uninstalling the app.
+1.6.0, 1.6.1 and 1.6.2 are signed with the same key as 1.5.0, so 1.6.2 installs **in place** over 1.5.0, 1.6.0 or 1.6.1 and keeps your settings. Builds older than 1.5.0 used a different key: uninstall those first. Downloaded ROM files are not removed by uninstalling the app.
 
 ---
 
@@ -203,14 +225,14 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 Verify the download with:
 
 ```bash
-apksigner verify --print-certs bDSU-1.6.1.apk
+apksigner verify --print-certs bDSU-1.6.2.apk
 ```
 
 ---
 
 ## Notes
 
-- bDSU is a hobby project. AI was used as a development aid; the paths it ships are exercised on real devices, and 1.6.1 restores the public-Download staging that shipped and worked in 1.5.0. The 1.6.0 failure was traced to AOSP's explicit `neverallow system_app shell_data_file` rule.
+- bDSU is a hobby project. AI was used as a development aid; the paths it ships are exercised on real devices, and 1.6.2 restores the public-Download staging that shipped and worked in 1.5.0. The 1.6.0 failure was traced to AOSP's explicit `neverallow system_app shell_data_file` rule.
 - DSU is safer than flashing, but it is not risk-free. The author assumes no responsibility for damage or data loss.
 - Forks and modified builds are welcome; please credit the project and link back to the repository.
 

@@ -16,7 +16,11 @@ Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with b
 
 More detail in [`screenshots/README.md`](screenshots/README.md).
 
-### What's new in 1.6.1
+### What's new in 1.6.2
+
+#### ⚪ White Download button
+
+* The **Download** button in the ROM catalog's download sheet is now filled white with ink text and a hairline outline. It used to be a borderless text button labelled with `onPrimary`, which made it dark-on-dark in the dark themes and white-on-white in the light ones. It is legible in all three themes now; nothing else in the sheet changed.
 
 #### 🐞 Hotfix: installs no longer fail ~0.1 s after the DSU dialog appears
 

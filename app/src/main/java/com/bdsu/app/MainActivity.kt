@@ -132,6 +132,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -2510,17 +2511,31 @@ private fun DownloadScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    downloadConfirmRom = null
-                    if (downloadTreeUri == null) {
-                        pendingDownloadRom = rom
-                        status = "Choose a folder to save ${rom.family} ${rom.version}"
-                        downloadFolderPicker.launch(null)
-                    } else {
-                        downloadRom(rom)
-                    }
-                }) {
-                    Text("Download", color = MaterialTheme.colorScheme.onPrimary)
+                Button(
+                    onClick = {
+                        downloadConfirmRom = null
+                        if (downloadTreeUri == null) {
+                            pendingDownloadRom = rom
+                            status = "Choose a folder to save ${rom.family} ${rom.version}"
+                            downloadFolderPicker.launch(null)
+                        } else {
+                            downloadRom(rom)
+                        }
+                    },
+                    // White call-to-action on any theme. `onPrimary` was used on a
+                    // containerless TextButton, which made the label dark-on-dark in
+                    // the dark palettes (and white-on-white in the light ones), so the
+                    // only Download button was hard to read. A white fill with ink
+                    // text stays legible in all three themes; the hairline keeps it
+                    // visible on the near-white light surfaces.
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF1C1B1F)
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Download", color = Color(0xFF1C1B1F), fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
