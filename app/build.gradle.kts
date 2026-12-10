@@ -31,8 +31,8 @@ android {
         applicationId = "com.ayzlol.bdsu"
         minSdk = 29
         targetSdk = 34
-        versionCode = 124
-        versionName = "1.6.0"
+        versionCode = 125
+        versionName = "1.6.1"
     }
     buildTypes {
         debug {

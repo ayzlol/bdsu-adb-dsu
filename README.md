@@ -16,15 +16,16 @@ Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with b
 
 More detail in [`screenshots/README.md`](screenshots/README.md).
 
-### What's new in 1.6.0
+### What's new in 1.6.1
 
-#### 🐞 Root-mode install fix (local `.img.xz`)
+#### 🐞 Hotfix: installs no longer fail ~0.1 s after the DSU dialog appears
 
-* **Root installs no longer fail after the DSU dialog appears.** The compressed payload is now staged in `/data/local/tmp` — the path AOSP documents and the one `gsid` can always read — instead of public Download. A file written there by `su` could be root-owned and unreadable to `com.android.dynsystem`, which is why the exact same file worked through Shizuku but failed in Root mode.
+* **1.6.0 staged the payload in `/data/local/tmp`, which the DSU app cannot read.** That path is `shell_data_file`, and AOSP sepolicy has an explicit `neverallow system_app shell_data_file:file { open read ioctl lock }`. `com.android.dynsystem` runs as `android.uid.system` (`system_app`), so its first read failed with `EACCES` and the system reported **install failed** almost immediately. The payload is staged in **public Download** again — the FUSE mount `system_app` may read, and the location AOSP's DSU instructions use.
 * **The compressor is detached from the `su` session** (`setsid -w`, with `nohup` fallback), so it can no longer be killed mid-write.
-* **Every package is verified before launch** with `gzip -t`, then `chmod 644` (and `chown system:system` under root).
-* **Real failure detection.** After launching, bDSU watches `gsid` for a genuine `Permission denied`/`EACCES` on this exact payload instead of trusting `am`'s exit code.
+* **Every package is verified before launch** with `gzip -t`, then `chmod 644` (and a best-effort `chown system:system` under root).
+* **Real failure detection now watches the process that actually opens the file.** bDSU counts new `EACCES`/`Permission denied`/`open failed` lines naming this exact payload, against a pre-launch baseline. A genuine rejection is reported with its real reason; a stale line or an accepted launch can never be turned into a false failure.
 * **Automatic backend retry.** If a launch fails, bDSU retries once through the other backend (root ↔ Shizuku) and reuses the already-verified package.
+* Everything from 1.6.0 — remote catalog, GSI-running mode, Android 17 entries, three themes — is unchanged.
 
 #### Remote ROM catalog
 

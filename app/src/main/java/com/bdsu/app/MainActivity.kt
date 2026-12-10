@@ -5,8 +5,8 @@
  *
  * Modified: 2026-11-09 (bDSU 1.3.6)
  *   Added live fast-mode MB/s/ETA detail, partial-export cleanup, bDSU-tagged
- *   file names with name-based SHA-256 verification, and a /data/local/tmp
- *   DSU launch fallback. See MODIFICATIONS.txt.
+ *   file names with name-based SHA-256 verification, and a public-Download DSU
+ *   launch fallback. See MODIFICATIONS.txt.
  *
  * Modified: 2026-11-08 (bDSU 1.3.3)
  *   Added DSU progress notifications, a 64 GB decompressed-size safety limit,
@@ -63,9 +63,8 @@
  *                      [com.android.dynsystem.VerificationActivity] intent with
  *                      KEY_SYSTEM_SIZE / KEY_USERDATA_SIZE
  *                      ([launchDsuDocumentedFlow]). If the OEM service rejects
- *                      that URI, retry from /data/local/tmp; a bare action
- *                      intent on the raw .img is the legacy fallback
- *                      ([launchDsuFromStaging]).
+ *                      that URI, a bare action intent on the raw .img is the
+ *                      legacy fallback ([launchDsuFromStaging]).
  *                      Images are NEVER deleted from staging until reboot —
  *                      the DSU service streams them only after the user
  *                      confirms the system dialog ([deleteOnRebootStagedFile]).
@@ -791,10 +790,11 @@ private object Shell {
      *
      * Scoped storage (targetSdk 34) forbids the app from writing public Download
      * directly, which is why the old "fast" paths always threw EACCES and fell
-     * back to a full decompress+recompress. The Shizuku shell can write
-     * /data/local/tmp, and the DSU service (gsid) can read that path. This is a
-     * single pass with a 1 MB buffer, so a 1–2 GB gzip copy never touches the
-     * app heap in one piece.
+     * back to a full decompress+recompress. The root/Shizuku shell can write
+     * public Download, and the DSU app (uid 1000) can read that FUSE mount —
+     * unlike /data/local/tmp, which sepolicy forbids system_app from reading.
+     * This is a single pass with a 1 MB buffer, so a 1–2 GB gzip copy never
+     * touches the app heap in one piece.
      */
     suspend fun copyToFile(
         input: java.io.InputStream,
@@ -859,7 +859,7 @@ private object Shell {
     }
 
     /** A writable pipe backed by `sh -c 'cat > dest'`; used to stream a gzip
-     *  encoder straight into /data/local/tmp without an intermediate file. */
+     *  encoder straight into public Download without an intermediate file. */
     class Sink internal constructor(
         private val process: Process,
         val destPath: String,
@@ -3223,8 +3223,8 @@ private suspend fun installLocalDsu(context: Context, uri: Uri, imageName: Strin
             val userdataArg = dsuUserdataArg(userdataBytes)
             val launched = runCatching {
                 onProgress(10, "Copying gzip image for DSU (fast mode)…")
-                val gzFile = copyLocalGzToTmp(context, uri, localSize, onProgress)
-                    ?: throw IllegalStateException("Could not stage the gzip image in /data/local/tmp")
+                val gzFile = copyLocalGzToDownload(context, uri, localSize, onProgress)
+                    ?: throw IllegalStateException("Could not stage the gzip image in public Download")
                 launchDsuFromGzFile(gzFile, rawSize, userdataArg, onProgress)
             }.getOrNull()
             if (launched != null && launched.first) {
@@ -3506,8 +3506,8 @@ private suspend fun cleanupStaleStagedImages(context: Context, keep: File? = nul
 }
 
 /** Launch the documented DSU VerificationActivity against an existing .img.gz
- *  (normally public Download; /data/local/tmp is the fallback). The .gz stays on
- *  disk for reboot — DSU reads it only after the user confirms in the system dialog. */
+ *  staged in public Download. The .gz stays on disk for reboot — DSU reads it
+ *  only after the user confirms in the system dialog. */
 @Suppress("DEPRECATION")
 private suspend fun launchDsuFromGzFile(gzFile: File, rawSize: Long, userdataArg: String, onProgress: (Int, String) -> Unit, dsuSlot: String = newDsuSlot()): Pair<Boolean, String> {
     if (!Shell.ready()) return false to "Root or Shizuku is required before DSU installation"
@@ -3517,23 +3517,26 @@ private suspend fun launchDsuFromGzFile(gzFile: File, rawSize: Long, userdataArg
     // instead of trusting a stale "true" from a previous successful install.
     val preState = Shell.run("getprop gsid.image_installed; getprop ro.gsid.image_running")
     val preInstalled = preState.contains("true", ignoreCase = true)
+    // Baseline of earlier read failures for this exact file name, so a stale log
+    // line from a previous attempt is never mistaken for this launch failing.
+    val preReadFailures = payloadReadFailures(gzFile.name)
     // Never reuse the OEM's default "dsu" slot. A failed install can leave an
     // unreadable /metadata/gsi/dsu/dsu/lp_metadata file behind; gsid then keeps
     // failing every later attempt with "Invalid partition metadata header table
     // size". A fresh slot gets a fresh metadata directory and avoids that trap.
-    val command = "set -eu; test -s ${quote(gzFile.absolutePath)}; chmod 644 ${quote(gzFile.absolutePath)} 2>/dev/null || true; am start-activity --user 0 -n com.android.dynsystem/com.android.dynsystem.VerificationActivity -a android.os.image.action.START_INSTALL -d ${quote(fileUri)} --el KEY_SYSTEM_SIZE $rawSize $userdataArg --es KEY_DSU_SLOT ${quote(dsuSlot)}"
+    val command = "set -eu; test -s ${quote(gzFile.absolutePath)}; chmod 644 ${quote(gzFile.absolutePath)} 2>/dev/null || true; chown system:system ${quote(gzFile.absolutePath)} 2>/dev/null || true; am start-activity --user 0 -n com.android.dynsystem/com.android.dynsystem.VerificationActivity -a android.os.image.action.START_INSTALL -d ${quote(fileUri)} --el KEY_SYSTEM_SIZE $rawSize $userdataArg --es KEY_DSU_SLOT ${quote(dsuSlot)}"
     val result = Shell.run(command)
     val success = isAmLaunchSuccess(result)
     if (success) {
-        // `am` only starts VerificationActivity; gsid does the real work and can
-        // reject the payload about half a second later. Look for the one failure
-        // this code can cause (a file the system identity cannot open) so the
-        // caller retries instead of reporting a launch that already died.
-        val confirmed = confirmDsuLaunchStarted(gzFile, preInstalled)
+        // `am` only starts VerificationActivity; com.android.dynsystem then opens
+        // the payload itself (gsid never sees the path) and can reject it about
+        // 0.1 s later. Detect only a NEW read failure that names this payload, so
+        // a launch the system accepted is never turned into a failure.
+        val confirmed = confirmDsuLaunchStarted(gzFile, preInstalled, preReadFailures)
         if (!confirmed.first) {
             // Keep the validated package: a retry through the other backend can
             // reuse it instead of spending another 5–15 minutes recompressing.
-            Log.w("bDSU", "gsid rejected the staged image: ${confirmed.second}")
+            Log.w("bDSU", "DSU service rejected the staged image: ${confirmed.second}")
             return false to "DSU service could not read the image: ${confirmed.second}"
         }
         deleteOnRebootStagedFile(gzFile)
@@ -3542,16 +3545,31 @@ private suspend fun launchDsuFromGzFile(gzFile: File, rawSize: Long, userdataArg
     return success to if (success) "DSU installer started via $fileUri (slot $dsuSlot)" else result
 }
 
-/** Give gsid a moment after `am` exits 0. A file it cannot open (wrong owner or
- *  label) fails within ~0.5 s and shows up in its log; anything else is treated
- *  as started, because the real install progress is the system notification's
- *  job and bDSU must not block on a multi-minute copy.
- *  Requires a pre-launch snapshot so we only accept a FALSE->TRUE transition. */
-private suspend fun confirmDsuLaunchStarted(gzFile: File, preInstalled: Boolean): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+/** Count log lines showing THIS payload failing to be opened. The read happens
+ *  in com.android.dynsystem (`InstallationAsyncTask`, uid 1000), not in gsid, so
+ *  gsid's log can never explain a rejection. Counting against a pre-launch
+ *  baseline keeps a stale failure (same deterministic file name) from aborting a
+ *  later attempt. If logcat is unreadable the count is 0 and the check is a
+ *  no-op, which is the safe direction. */
+private suspend fun payloadReadFailures(name: String): Int = runCatching {
+    if (name.isBlank()) return@runCatching 0
+    val quoted = name.replace("'", "'\\''")
+    val out = Shell.run(
+        "logcat -d -t 500 2>/dev/null | grep -F '$quoted' | grep -c -i -E 'EACCES|permission denied|open failed|FileNotFound|no such file' | tail -1"
+    )
+    out.substringAfter(']').trim().toIntOrNull() ?: 0
+}.getOrDefault(0)
+
+/** Give the DSU app a moment after `am` exits 0. The failure this code can cause
+ *  (a payload it cannot open) is logged within ~0.1 s, so 1.5 s of polling is
+ *  plenty. Anything else is treated as started, because progress belongs to the
+ *  system notification and bDSU must not block a multi-minute copy.
+ *  Requires a pre-launch snapshot so only a FALSE->TRUE prop transition counts. */
+private suspend fun confirmDsuLaunchStarted(gzFile: File, preInstalled: Boolean, preReadFailures: Int): Pair<Boolean, String> = withContext(Dispatchers.IO) {
     val name = gzFile.name.replace("'", "'\\''")
-    val deadline = SystemClock.elapsedRealtime() + 2000L
+    val deadline = SystemClock.elapsedRealtime() + 1500L
     while (SystemClock.elapsedRealtime() < deadline) {
-        delay(500L)
+        delay(300L)
         val state = Shell.run("getprop gsid.image_installed; getprop ro.gsid.image_running")
         val postInstalled = state.contains("true", ignoreCase = true)
         // Only trust the props if we saw a FALSE->TRUE transition. A stale TRUE
@@ -3559,13 +3577,13 @@ private suspend fun confirmDsuLaunchStarted(gzFile: File, preInstalled: Boolean)
         if (postInstalled && (!preInstalled || state.contains("ro.gsid.image_running=true", ignoreCase = true))) {
             return@withContext true to ""
         }
-        // Broaden the grep: gsid logs failures as "permission denied", "EACCES",
-        // "No such file", "corrupt", "invalid", "open failed", "metadata".
-        val log = Shell.run(
-            "logcat -d -t 30 -s gsid:V 2>/dev/null | grep -F '$name' | grep -iE 'permission denied|EACCES|no such file|corrupt|invalid|open failed|metadata' | tail -1"
-        )
-        val body = if (log.contains("[exit=0]")) log.substringAfter("]").trim() else ""
-        if (body.isNotEmpty()) return@withContext false to body
+        if (payloadReadFailures(gzFile.name) > preReadFailures) {
+            val log = Shell.run(
+                "logcat -d -t 500 2>/dev/null | grep -F '$name' | grep -i -E 'EACCES|permission denied|open failed|FileNotFound|no such file' | tail -1"
+            )
+            val body = log.substringAfter(']').trim()
+            return@withContext false to body.ifBlank { "the DSU service could not open ${gzFile.name}" }
+        }
     }
     true to ""
 }
@@ -3636,28 +3654,29 @@ private fun readXzUncompressedSize(context: Context, uri: Uri): Long = runCatchi
     } ?: -1L
 }.getOrDefault(-1L)
 
-/** Stream-copy an already-gzipped local pick into public Download — no decompress/
- *  recompress round-trip, single 1 MB-chunk pass with progress. The 64 GB safety limit is
- *  enforced on the reported uncompressed size in [installLocalDsu] before this
- *  function is called. */
-@Suppress("DEPRECATION")
 /**
  * Fast path for a local `.img.gz`: stream the compressed file straight into
- * `/data/local/tmp` through the Shizuku shell, then hand that path to the DSU
+ * public Download through the root/Shizuku shell, then hand that path to the DSU
  * service. No decompression and no recompression — a 1 GB gzip copies in one
  * I/O pass instead of two CPU-heavy passes.
  *
- * Public Download cannot be written by the app under scoped storage (targetSdk
- * 34), which is what made the previous version fall back to the slow pipeline.
+ * The app cannot write public Download under scoped storage (targetSdk 34), but
+ * the shell can, and the DSU app (uid 1000) can read the FUSE mount there.
+ * /data/local/tmp must not be used: it is shell_data_file, which sepolicy
+ * forbids system_app from reading.
  */
-private suspend fun copyLocalGzToTmp(
+@Suppress("DEPRECATION")
+private suspend fun copyLocalGzToDownload(
     context: Context,
     uri: Uri,
     sourceSize: Long,
     onProgress: (Int, String) -> Unit
 ): File? = withContext(Dispatchers.IO) {
+    val publicDownload = runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }.getOrNull()
+        ?: return@withContext null
+    cleanupStalePublicGz(publicDownload)
     cleanupStaleTmpGz()
-    val dest = File("/data/local/tmp", "dsu-stage-${System.nanoTime()}.img.gz")
+    val dest = File(publicDownload, "dsu-stage-${System.nanoTime()}.img.gz")
     val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
     val startedAt = SystemClock.elapsedRealtime()
     val speedMeter = SpeedMeter()
@@ -3721,18 +3740,22 @@ private suspend fun stageDownloadAsGz(srcFile: File, expectedRawBytes: Long, onP
     if (expectedRawBytes > limitBytes) throw IllegalStateException(imageSizeLimitMessage())
     val exact = expectedRawBytes > 0L
     val targetBytes = if (exact) expectedRawBytes else (srcFile.length() * 3L).coerceIn(1L, limitBytes)
-    // The gzip stream is written straight into /data/local/tmp through Shizuku,
-    // so the free-space check targets the /data filesystem. The app cannot write
-    // public Download under scoped storage (targetSdk 34).
+    // The gzip stream is written straight into public Download through the shell,
+    // so the free-space check targets the FUSE volume the payload will live on.
+    // The app cannot write public Download under scoped storage, but it can still
+    // statfs it, and the shell can create the file there.
+    val publicDownload = runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }.getOrNull()
+        ?: throw IllegalStateException("Public Download directory is unavailable")
     val requiredBytes = targetBytes / 4L * 3L + 134217728L
-    val freeBytes = runCatching { StatFs("/data/local/tmp").availableBytes }.getOrNull()
+    val freeBytes = runCatching { StatFs(publicDownload.path).availableBytes }.getOrNull()
     if (freeBytes != null && freeBytes < requiredBytes) {
         throw IllegalStateException(
             "Not enough free space for the DSU package: need ~${formatBytes(requiredBytes)} but only ${formatBytes(freeBytes)} is free"
         )
     }
+    cleanupStalePublicGz(publicDownload)
     cleanupStaleTmpGz()
-    val gzPath = "/data/local/tmp/dsu-stage-${System.nanoTime()}.img.gz"
+    val gzPath = File(publicDownload, "dsu-stage-${System.nanoTime()}.img.gz").absolutePath
     val sink = Shell.openSink(gzPath) ?: throw IllegalStateException("Could not open the DSU staging pipe")
     val startedAt = SystemClock.elapsedRealtime()
     val speedMeter = SpeedMeter()
@@ -3817,25 +3840,33 @@ private suspend fun stageDownloadAsGz(srcFile: File, expectedRawBytes: Long, onP
 /**
  * AOSP-documented DSU flow (https://source.android.com/docs/core/ota/dynamic-system-updates):
  * gzip the staged image into the user-visible Download directory and launch the
- * explicit VerificationActivity component. If the system DSU cannot read that
- * location (observed on some OEM builds with scoped storage), retry from the
- * official /data/local/tmp path. Returns success=false without touching the
- * staged file when anything is missing so the caller can fall back to legacy.
+ * explicit VerificationActivity component. Public Download is the only location
+ * the DSU app (uid 1000, system_app) is allowed to read; /data/local/tmp is
+ * shell_data_file and is blocked by an explicit sepolicy neverallow. Returns
+ * success=false without touching the staged file when anything is missing so the
+ * caller can fall back to legacy.
  */
 @Suppress("DEPRECATION")
 private suspend fun launchDsuDocumentedFlow(imageFile: File, stagedName: String, rawSize: Long, userdataArg: String, onProgress: (Int, String) -> Unit, dsuSlot: String = newDsuSlot()): Pair<Boolean, String> {
     if (!Shell.ready()) return false to "Root or Shizuku is required before DSU installation"
     val quote = { value: String -> "'" + value.replace("'", "'\\''") + "'" }
-    // Stage in /data/local/tmp, the location AOSP documents for DSU payloads and
-    // the one gsid is guaranteed to read. Public Download used to be tried first,
-    // but a file written there by `su` (uid 0) is root-owned; com.android.dynsystem
-    // could not always open it, which is exactly why a local .img.xz failed in
-    // Root mode while the same flow worked through Shizuku (uid 2000).
-    val gzDir = File("/data/local/tmp")
+    // The payload must live in public Download. com.android.dynsystem declares
+    // android:sharedUserId="android.uid.system", so its InstallationAsyncTask runs
+    // in the system_app SELinux domain. AOSP sepolicy contains
+    //   neverallow system_app shell_data_file:file { open read ioctl lock };
+    //   neverallow system_app shell_data_file:dir { no_w_dir_perms open search read };
+    // and /data/local/tmp is labeled shell_data_file. Staging the image there
+    // (1.6.0) makes openStream() fail with EACCES ~0.1 s into the install, which
+    // is exactly the "install failed" regression. Public Download sits on the
+    // FUSE mount, which app.te lets every appdomain (system_app included) read,
+    // and it is the location AOSP's own DSU instructions use.
+    val publicDownload = runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }.getOrNull()
+        ?: return false to "Public Download directory is unavailable"
+    val gzDir = publicDownload
     Shell.run("mkdir -p ${quote(gzDir.absolutePath)}")
-    // Free-space probe runs through the shell because the app cannot statfs
-    // /data/local/tmp. If df output cannot be parsed the check is skipped rather
-    // than blocking every install on a cosmetic parse failure.
+    // Free-space probe runs through the shell so root and Shizuku take the same
+    // path. If df output cannot be parsed the check is skipped rather than
+    // blocking every install on a cosmetic parse failure.
     var free = 0L
     runCatching {
         val df = Shell.run("df -k ${quote(gzDir.absolutePath)} 2>/dev/null | tail -1")
@@ -3845,11 +3876,10 @@ private suspend fun launchDsuDocumentedFlow(imageFile: File, stagedName: String,
     // gzip -1 output is typically 60-80% of the raw image; reserve 75% + 64 MB.
     val required = rawSize / 4L * 3L + 67108864L
     if (free > 0L && free < required) return false to "Not enough free space for the compressed image (need ~${formatBytes(required)}, have ${formatBytes(free)})"
-    // Sweep old staging payloads from both locations: this release no longer
-    // writes to public Download, so anything still there is a leftover.
+    // Sweep old staging payloads from both locations: /data/local/tmp holds
+    // leftovers from 1.6.0, and public Download is where 1.6.1 stages.
+    cleanupStalePublicGz(publicDownload)
     cleanupStaleTmpGz()
-    runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }
-        .getOrNull()?.let { cleanupStalePublicGz(it) }
     val gzName = ("dsu-stage-" + stagedName.removeSuffix(".img") + ".img.gz").replace("/", "_")
     val gzFile = File(gzDir, gzName)
     // DSU optimisation: if a previous attempt already produced a valid package
@@ -3894,8 +3924,11 @@ private suspend fun launchDsuDocumentedFlow(imageFile: File, stagedName: String,
         return false to "gzip package failed integrity check (${integrity.trim()})"
     }
     Shell.run("chmod 644 ${quote(gzFile.absolutePath)} 2>/dev/null || true")
-    // A root-created file is owned by uid 0; hand it to the system identity so
-    // com.android.dynsystem/gsid can open it even on stricter OEM builds.
+    // A file written through `su` inherits root's umask, so it can come out as
+    // 0600 even after the fast path. chmod 644 above makes it readable by uid
+    // 1000; handing it to system:system additionally helps on OEM builds that
+    // enforce DAC ownership before SELinux. Both are best-effort: on FUSE a
+    // chown from shell is rejected and the 0644 mode is what actually matters.
     if (Shell.isRootActive()) Shell.run("chown system:system ${quote(gzFile.absolutePath)} 2>/dev/null || true")
     val launched = launchDsuFromGzFile(gzFile, rawSize, userdataArg, onProgress, dsuSlot)
     if (launched.first) return launched
@@ -4038,12 +4071,13 @@ private suspend fun launchDsuFromStaging(imageFile: File, stagedName: String, ra
     // Snapshot gsid props BEFORE the am start (same as documented flow).
     val preState = Shell.run("getprop gsid.image_installed; getprop ro.gsid.image_running")
     val preInstalled = preState.contains("true", ignoreCase = true)
-    val command = "set -eu; DIR=${quote(stageDir.absolutePath)}; mkdir -p \"\$DIR\"; IMG=${quote(imgPath)}; test -s \"\$IMG\"; am start-activity --user 0 -a android.os.image.action.START_INSTALL -d ${quote(fileUri)} --el KEY_SYSTEM_SIZE $rawSize $userdataArg --es KEY_DSU_SLOT ${quote(dsuSlot)}"
+    val preReadFailures = payloadReadFailures(imageFile.name)
+    val command = "set -eu; DIR=${quote(stageDir.absolutePath)}; mkdir -p \"\$DIR\"; IMG=${quote(imgPath)}; test -s \"\$IMG\"; chmod 644 \"\$IMG\" 2>/dev/null || true; am start-activity --user 0 -a android.os.image.action.START_INSTALL -d ${quote(fileUri)} --el KEY_SYSTEM_SIZE $rawSize $userdataArg --es KEY_DSU_SLOT ${quote(dsuSlot)}"
     onProgress(78, "Documented DSU flow unavailable; trying legacy DSU launch")
     val result = Shell.run(command)
     val success = isAmLaunchSuccess(result)
     if (success) {
-        val confirmed = confirmDsuLaunchStarted(imageFile, preInstalled)
+        val confirmed = confirmDsuLaunchStarted(imageFile, preInstalled, preReadFailures)
         if (!confirmed.first) {
             return false to "Legacy DSU service could not read the image: ${confirmed.second}"
         }
@@ -4064,8 +4098,8 @@ private suspend fun launchDsuFromStaging(imageFile: File, stagedName: String, ra
 /**
  * `am start-activity` sometimes exits 0 while printing an error (for example an
  * unresolved component or a security exception). Treat those strings as a
- * failure so the caller can try /data/local/tmp and the legacy intent instead
- * of telling the user the installer started when it did not.
+ * failure so the caller can try the legacy intent instead of telling the user
+ * the installer started when it did not.
  */
 private fun isAmLaunchSuccess(result: String): Boolean {
     if (!result.contains("[exit=0]")) return false

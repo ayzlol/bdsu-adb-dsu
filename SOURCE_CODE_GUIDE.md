@@ -46,7 +46,7 @@ Local files are intentionally treated differently: the user selects and supplies
 
 The UI uses Android's document picker (`ActivityResultContracts.OpenDocument`). File names are checked with `isSupportedLocalRomName()`. Currently accepted suffixes are `.img`, `.img.xz`, and `.img.gz` (case-insensitive). The name is not a substitute for validating that the selected file is a usable GSI; users should only select images they trust.
 
-The selected URI is retained with a persistable read permission when the document provider supports it. The local installation flow can copy an uncompressed `.img`, decompress `.img.xz` using Tukaani XZ, or decompress `.img.gz` in the generic staging path. Compressed payloads are staged in `/data/local/tmp` for both backends, verified with `gzip -t`, and made world-readable (`chmod 644`, plus `chown system:system` under root) before launch. Catalog `.xz` images also have an optimized single-pass XZ-to-gzip route; if it cannot launch DSU, the general staging/launch pipeline is used.
+The selected URI is retained with a persistable read permission when the document provider supports it. The local installation flow can copy an uncompressed `.img`, decompress `.img.xz` using Tukaani XZ, or decompress `.img.gz` in the generic staging path. Compressed payloads are staged in public Download (never `/data/local/tmp`, which `system_app` cannot read by sepolicy), verified with `gzip -t`, and made world-readable (`chmod 644`, plus a best-effort `chown system:system` under root) before launch. Catalog `.xz` images also have an optimized single-pass XZ-to-gzip route; if it cannot launch DSU, the general staging/launch pipeline is used.
 
 ### Privileged shell boundary: Shizuku or root
 

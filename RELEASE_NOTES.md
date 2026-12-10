@@ -1,10 +1,10 @@
-# bDSU 1.6.0 — Release Notes
+# bDSU 1.6.1 — Release Notes
 
 **bDSU** is an Android app that makes installing a GSI ROM through DSU (Dynamic System Updates) simple: pick a ROM from the catalog or a local file, let bDSU verify, package and hand it to the system DSU service, then reboot into it. Shizuku provides the shell access, with optional root as an alternative.
 
 - **App name:** bDSU
 - **Package:** `com.ayzlol.bdsu`
-- **Version:** 1.6.0 (versionCode 124)
+- **Version:** 1.6.1 (versionCode 125)
 - **Min SDK:** 29 (Android 10)
 - **Target SDK:** 34
 - **Website:** [ayzlol.github.io/bdsu-adb-dsu](https://ayzlol.github.io/bdsu-adb-dsu/)
@@ -12,18 +12,71 @@
 
 ---
 
-## What's new in 1.6.0
+## What's new in 1.6.1
 
-### Root-mode install fix (local `.img.xz`)
+### Hotfix: local images failed ~0.1 s after the DSU install started
 
-The 1.5.0 bug: with root enabled, selecting a local `.img.xz` fired the DSU dialog and then failed about half a second later, while the exact same file installed fine through Shizuku. A compressed payload written into public `Download` by `su` is root-owned, and `com.android.dynsystem` could not always read it. `am start` also returned a success line, so the old fallback never ran.
+1.6.0 staged the gzip payload in `/data/local/tmp`. That path is labelled
+`shell_data_file`, and AOSP sepolicy contains an explicit rule:
 
-- **Payload is staged in `/data/local/tmp`** for both backends — AOSP's documented location and the one `gsid` can always read.
-- **The compressor is detached** from the `su` session (`setsid -w`, `nohup` fallback) so it cannot be killed mid-write.
-- **Every package is verified before launch** with `gzip -t`, then `chmod 644`, plus `chown system:system` under root.
-- **Real failure detection:** after launch bDSU watches `gsid` for a genuine `Permission denied`/`EACCES` on this exact payload instead of trusting `am`'s exit code.
-- **Automatic backend retry:** a failed launch is retried once through the other backend (root ↔ Shizuku), reusing the already-verified package rather than recompressing.
-- **Free-space preflight** (`df -k` on `/data/local/tmp`) fails early with a clear message instead of dying halfway through a 5–15 minute compression.
+```
+neverallow system_app shell_data_file:dir  { no_w_dir_perms open search read };
+neverallow system_app shell_data_file:file { open read ioctl lock };
+```
+
+`com.android.dynsystem` declares `android:sharedUserId="android.uid.system"`, so
+its `InstallationAsyncTask` runs in the `system_app` domain. Its very first step,
+`verifyAndPrepare()` → `new URL(mUrl).openStream()`, therefore hit `EACCES`, and
+the system DSU notification reported **install failed** almost immediately. The
+same `.img.xz` had installed fine on 1.4.1 and 1.5.0 because those releases
+staged in public Download.
+
+- **The payload is staged in public Download again** — the FUSE mount `app.te`
+  grants to every appdomain (including `system_app`), and the location AOSP's
+  own DSU instructions use. Both the documented flow and the two fast paths
+  (local `.img.gz` copy and catalog `.xz → gzip`) now write there.
+- **`gzip -t`, `chmod 644` and a best-effort `chown system:system`** still run
+  before launch, so a root-created file with a restrictive umask is readable by
+  uid 1000.
+- **Real failure detection now looks at the right process.** The old check
+  grepped `gsid` — which never sees the payload path, because the DSU app reads
+  the file itself and streams it. bDSU now counts new
+  `EACCES`/`Permission denied`/`open failed` lines that name this exact payload
+  in the log, against a pre-launch baseline, so:
+  - a genuine open failure is reported with its real reason instead of "started";
+  - a stale line from an earlier attempt can never abort a later launch;
+  - a launch the system accepted is never converted into a failure.
+- **Old `/data/local/tmp` leftovers are still swept** on launch, so 1.6.0 users
+  recover their disk space automatically.
+
+### Remote ROM catalog
+
+Everything from 1.6.0 is unchanged: the catalog is fetched from
+`https://ayzlol.github.io/bdsu-adb-dsu/catalog.json` with ETag caching and
+validation, so new GSIs still appear without an APK update.
+
+---
+
+## What was new in 1.6.0 (superseded by 1.6.1)
+
+### Root-mode install fix (local `.img.xz`) — reverted
+
+1.6.0 tried to fix a root-mode failure by moving the payload to
+`/data/local/tmp`. The reasoning was that a payload written into public Download
+by `su` is root-owned. The move was wrong: `/data/local/tmp` is unreadable to
+`system_app` by policy, so it broke every backend on every device. 1.6.1 restores
+public Download and fixes the ownership angle with `chmod 644` plus a best-effort
+`chown system:system`.
+
+- **The compressor is detached** from the `su` session (`setsid -w`, `nohup`
+  fallback) so it cannot be killed mid-write. This part is kept.
+- **Every package is verified before launch** with `gzip -t`, then `chmod 644`,
+  plus `chown system:system` under root. This part is kept.
+- **Automatic backend retry:** a failed launch is still retried once through the
+  other backend (root ↔ Shizuku), reusing the already-verified package rather
+  than recompressing.
+- **Free-space preflight** now targets public Download and fails early with a
+  clear message instead of dying halfway through a 5–15 minute compression.
 
 ### Remote ROM catalog
 
@@ -48,14 +101,22 @@ The 1.5.0 bug: with root enabled, selecting a local `.img.xz` fired the DSU dial
 - On Android 10–11, or with **Use phone colors** off, the fallback is a neutral **gray-white paper** palette (`#FAFAFA` surfaces, `#1C1B1F` ink, muted slate-blue accent) instead of the old neon blue.
 - Only colours/style change — the layout and menus are untouched.
 
-### Code changes in this release
+### Code changes in 1.6.0
 
 | Area | Change |
 |------|--------|
-| `MainActivity.kt` | `/data/local/tmp` staging, `gzip -t` gate, `confirmDsuLaunchStarted()`, backend retry, `RomCatalogStore` + ETag client, `isGsiRunning()`/`cleanupAfterGsiBoot()`, `GsiRunningCard`, `ThemeStyle` + MIUIX/Frosted palettes. |
+| `MainActivity.kt` | `/data/local/tmp` staging (**reverted in 1.6.1**), `gzip -t` gate, `confirmDsuLaunchStarted()`, backend retry, `RomCatalogStore` + ETag client, `isGsiRunning()`/`cleanupAfterGsiBoot()`, `GsiRunningCard`, `ThemeStyle` + MIUIX/Frosted palettes. |
 | `app/build.gradle.kts` | `versionCode 124`, `versionName "1.6.0"`. |
 | `website/catalog.json` | New remote catalog, generated from the baked-in list (31 entries, schema 1). |
 | `website/`, README | 1.6.0 copy, 31-build counts, gray-white fallback note, exact screenshot caption. |
+
+### Code changes in 1.6.1
+
+| Area | Change |
+|------|--------|
+| `MainActivity.kt` | Payload staging back to public Download in `launchDsuDocumentedFlow`, `copyLocalGzToDownload` and `stageDownloadAsGz`; `chown system:system` folded into the launch command; `payloadReadFailures()` baseline + reworked `confirmDsuLaunchStarted()` that watches the process that actually opens the payload. |
+| `app/build.gradle.kts` | `versionCode 125`, `versionName "1.6.1"`. |
+| Docs | README, RELEASE_NOTES, USER_GUIDE and SOURCE_CODE_GUIDE corrected to the public-Download requirement and the sepolicy root cause. |
 
 ---
 
@@ -111,7 +172,7 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 
 ## Installation
 
-1. Download `bDSU-1.6.0.apk` from this release.
+1. Download `bDSU-1.6.1.apk` from this release.
 2. Allow installs from your browser/file manager if prompted.
 3. Install and open bDSU.
 4. Connect Shizuku, or enable root and approve the request in your root manager.
@@ -120,7 +181,7 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 
 ### Upgrade note
 
-1.6.0 is signed with the same key as 1.5.0, so it installs **in place** over 1.5.0 and keeps your settings. Builds older than 1.5.0 used a different key: uninstall those first. Downloaded ROM files are not removed by uninstalling the app.
+1.6.0 and 1.6.1 are signed with the same key as 1.5.0, so 1.6.1 installs **in place** over 1.5.0 or 1.6.0 and keeps your settings. Builds older than 1.5.0 used a different key: uninstall those first. Downloaded ROM files are not removed by uninstalling the app.
 
 ---
 
@@ -142,14 +203,14 @@ See [`MODIFICATIONS.txt`](MODIFICATIONS.txt) for the complete GPL-3.0-style chan
 Verify the download with:
 
 ```bash
-apksigner verify --print-certs bDSU-1.6.0.apk
+apksigner verify --print-certs bDSU-1.6.1.apk
 ```
 
 ---
 
 ## Notes
 
-- bDSU is a hobby project. AI was used as a development aid, but every DSU path was tested on a real device.
+- bDSU is a hobby project. AI was used as a development aid; the paths it ships are exercised on real devices, and 1.6.1 restores the public-Download staging that shipped and worked in 1.5.0. The 1.6.0 failure was traced to AOSP's explicit `neverallow system_app shell_data_file` rule.
 - DSU is safer than flashing, but it is not risk-free. The author assumes no responsibility for damage or data loss.
 - Forks and modified builds are welcome; please credit the project and link back to the repository.
 
