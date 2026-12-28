@@ -1,0 +1,5 @@
+Theme-tinted status icons across the device, connection and Device Information cards; a manual Check for updates row in Settings with an update dot on the gear; and a smaller APK.
+
+Android 13+ notification permission is now asked right before your first download or install.
+
+Fixed stuck shell commands, wake locks and stale download cards. Note: 1.7.2 is signed with a new key, so uninstall the old bDSU before installing.

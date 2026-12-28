@@ -57,12 +57,12 @@ Copy is sourced from `README.md`, `RELEASE_NOTES.md`, `ROM_SOURCES.md`, `USER_GU
 
 ## Weight
 
-- `index.html` ≈ 41 KB, Prism vendor ≈ 25 KB, screenshots ≈ 186 KB (re-encoded, small ones at 448 px wide = 2× their display size; originals stay in `screenshots/`), icons ≈ 25 KB.
-- Whole `website/` folder ≈ 400 KB. The 1 GB limit is not remotely at risk.
+- `index.html` ≈ 42 KB, Prism vendor ≈ 25 KB, screenshots ≈ 204 KB (re-encoded from the 1.7.2 captures: the main screen at 560 px wide, the catalog and settings shots at 448 px wide = 2× their display size; originals stay in `screenshots/`), icons ≈ 25 KB.
+- Whole `website/` folder ≈ 360 KB. The 1 GB limit is not remotely at risk.
 
 ## Notes
 
-- Screenshots are 720–757×1600, so the small ones display at ≤224 px. Re-exporting at 1080×2400 would let those sections carry larger phones.
+- The 1.7.2 screenshots are 720×1468–1483, so the small ones display at ≤224 px. The easter egg section keeps the 1.5.0 capture because the overlay is unchanged. Re-exporting at 1080×2400 would let those sections carry larger phones.
 - Site language is English to match the repo and the app; the product copy is already English.
-- Per-family build counts stay omitted: the app screenshot and `ROM_SOURCES.md` disagree on some families, and 29/11 is the verifiable aggregate.
+- Per-family build counts stay omitted; the 31 builds / 11 families aggregate matches `website/catalog.json` and the 1.7.2 app screenshot.
 - Process: a research subagent produced the verified fact sheet, a design subagent proposed the direction, and the final page was reviewed by a fresh subagent; their findings were reconciled against the repo by hand.

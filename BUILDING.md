@@ -46,7 +46,7 @@ To assemble a release variant, use:
 ./gradlew assembleRelease
 ```
 
-Release builds enable code minification and resource shrinking. Test a release build as well as a debug build when changing Shizuku reflection, provider integration, or ProGuard rules. The project includes `app/proguard-rules.pro` keep rules for Shizuku classes used by the app.
+Release builds enable R8 full mode (`android.enableR8.fullMode=true` in `gradle.properties`), code minification and resource shrinking. Resource configurations are limited to `en` because the UI is English-only, and `kotlin-tooling-metadata.json` is excluded from packaging. Test a release build as well as a debug build when changing Shizuku reflection, provider integration, or ProGuard rules. The project includes `app/proguard-rules.pro` keep rules for Shizuku classes used by the app; the Tukaani XZ library is kept only through reachability (`-dontwarn org.tukaani.**`).
 
 ## Release signing
 

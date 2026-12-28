@@ -1,20 +1,24 @@
-# bDSU screenshots
+# bDSU screenshots :3
 
-Screens Captured on a XIaomi Redmi Note 9 Pro running Android 17 (API 37) with bDSU 1.5.0 and with the ksu root *you can use without root*
+## 1.7.2
 
-| # | Screen | What it shows |
-|---|--------|---------------|
-| 1 | [`01-main-screen.jpg`](01-main-screen.jpg) | Main screen with root connected: the custom/AOSP ROM downloader, the ROM download folder, debug device information (Redmi Note 9 Pro, Android 17 / API 37, arm64-v8a, locked bootloader) and a local `system.img` selected. |
-| 2 | [`02-gsi-rom-catalog.jpg`](02-gsi-rom-catalog.jpg) | The collapsible GSI ROM catalog drawer: 29 builds across 11 ROM families, each family expanding to its versions. |
-| 3 | [`03-settings.jpg`](03-settings.jpg) | Settings dialog: version and update state ("Up to date • 1.5.0"), the optional root switch, staged-image cleanup, Wi-Fi-only downloads, Material You phone colors and SD-card staging. |
-| 4 | [`04-easter-egg.jpg`](04-easter-egg.jpg) | The hidden overlay shown after four taps on the "bDSU version" row (it closes on tap or after five seconds). |
+The 1.7.2 screenshots live in this folder under their original file names:
 
-## Gallery
-
-| Main screen | GSI ROM catalog |
+| File | What it shows |
 |---|---|
-| <img src="01-main-screen.jpg" width="240" alt="bDSU main screen with root connected"> | <img src="02-gsi-rom-catalog.jpg" width="240" alt="bDSU GSI ROM catalog"> |
+| [`ana gorunum.png`](ana%20gorunum.png) | Main screen: the root connection card with a check-circle icon, the ROM download folder, the icon-led "Debug device" card (model, bootloader lock, GSI state) and the local ROM picker. |
+| [`gsi katalog.png`](gsi%20katalog.png) | GSI ROM catalog: 31 builds across 11 ROM families from the remote catalog; each family expands and collapses on tap. |
+| [`ayarlar.png`](ayarlar.png) | Settings: version 1.7.2, the "Check for updates" row, the root switch, Wi-Fi-only downloads and the theme choices (Material You, MIUIX, Frosted). |
 
-| Settings | Easter egg |
+| Main screen | GSI ROM catalog | Settings |
+|---|---|---|
+| <img src="ana%20gorunum.png" width="220" alt="bDSU 1.7.2 main screen"> | <img src="gsi%20katalog.png" width="220" alt="bDSU 1.7.2 GSI ROM catalog"> | <img src="ayarlar.png" width="220" alt="bDSU 1.7.2 settings"> |
+
+## Archive from earlier releases
+
+| Screen | File |
 |---|---|
-| <img src="03-settings.jpg" width="240" alt="bDSU settings showing version 1.5.0 and root options"> | <img src="04-easter-egg.jpg" width="240" alt="bDSU hidden easter egg overlay"> |
+| Main screen (1.5.0) | [`01-main-screen.jpg`](01-main-screen.jpg) |
+| GSI ROM catalog (1.5.0) | [`02-gsi-rom-catalog.jpg`](02-gsi-rom-catalog.jpg) |
+| Settings (1.5.0) | [`03-settings.jpg`](03-settings.jpg) |
+| Easter egg (1.5.0) | [`04-easter-egg.jpg`](04-easter-egg.jpg) |

@@ -3,6 +3,14 @@
  * bDSU - Android DSU sideloader
  * Copyright (C) 2025-2026 unfayd and ayzlol (the_pan)
  *
+ * Modified: 2026-12-28 (bDSU 1.7.2)
+ *   Theme-tinted status icons (DeviceInfoRow) in the device, connection and
+ *   Device Information cards, manual Settings update check with gear dot,
+ *   contextual Android 13+ notification permission, shell stream cleanup,
+ *   synchronized wake lock, downloadStarted resets, dead debugDetails removal
+ *   and R8 full-mode / WebP size trimming. See MODIFICATIONS.txt for the
+ *   itemized GPL-3.0 section 5(a) notice.
+ *
  * Modified: 2026-12-10 (bDSU 1.6.2)
  *   Remote ETag-cached ROM catalog, GSI-running detection/cleanup, Material You
  *   / MIUIX / Frosted theme presets, public-Download DSU payload staging (the
@@ -124,6 +132,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -151,6 +160,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -172,6 +182,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -202,9 +213,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
@@ -746,50 +762,59 @@ private object Shell {
      * commands that route DSU install — not a generic exec helper.
      */
     suspend fun run(command: String): String = suspendCancellableCoroutine { cont ->
-        var process: Process? = null
-        try {
-            // Merge stderr into stdout inside the child: `readStreamLimited` drains
-            // stdout first, which can deadlock if stderr fills the ~64 KB pipe buffer.
-            val script = "exec 2>&1; $command"
-            process = backend().start(script)
-
-            val activeProcess = process
-            val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
-            cont.invokeOnCancellation { activeProcess.destroyForcibly() }
-            // A stalled `gzip`/`am` child used to keep the coroutine alive
-            // forever. Kill it after the watchdog window so the UI can report
-            // a failure instead of hanging in "Preparing DSU...".
-            val watchdog = Thread {
-                try {
-                    Thread.sleep(SHELL_COMMAND_TIMEOUT_MS)
-                    if (activeProcess.isAlive) {
-                        timedOut.set(true)
-                        Log.w("bDSU", "Shell command timed out; killing child process")
-                        activeProcess.destroyForcibly()
-                    }
-                } catch (_: InterruptedException) {
-                    // Normal completion or cancellation — nothing to do.
-                }
-            }.apply { isDaemon = true; start() }
-            Thread {
-                try {
-                    val output = readStreamLimited(activeProcess.inputStream, "output")
-                    val code = activeProcess.waitFor()
-                    val prefix = if (timedOut.get()) "[timeout]" else "[exit=$code]"
-                    if (cont.isActive) cont.resume("$prefix ${output.trim()}")
-                } catch (e: Exception) {
-                    if (cont.isActive) cont.resume("[error] ${e.message ?: e}")
-                } finally {
-                    watchdog.interrupt()
-                    runCatching { activeProcess.inputStream.close() }
-                    runCatching { activeProcess.errorStream.close() }
-                    runCatching { activeProcess.outputStream.close() }
-                }
-            }.apply { isDaemon = true; start() }
+        // Merge stderr into stdout inside the child: `readStreamLimited` drains
+        // stdout first, which can deadlock if stderr fills the ~64 KB pipe buffer.
+        val script = "exec 2>&1; $command"
+        val process = try {
+            backend().start(script)
         } catch (e: Exception) {
-            process?.destroyForcibly()
             if (cont.isActive) cont.resume("[error] ${e.message ?: e}")
+            return@suspendCancellableCoroutine
         }
+        val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
+        // A stalled `gzip`/`am` child used to keep the coroutine alive forever.
+        // Kill it after the watchdog window so the UI can report a failure
+        // instead of hanging in "Preparing DSU...".
+        val watchdog = Thread {
+            try {
+                Thread.sleep(SHELL_COMMAND_TIMEOUT_MS)
+                if (process.isAlive) {
+                    timedOut.set(true)
+                    Log.w("bDSU", "Shell command timed out; killing child process")
+                    process.destroyForcibly()
+                }
+            } catch (_: InterruptedException) {
+                // Normal completion or cancellation — nothing to do.
+            }
+        }.apply { isDaemon = true; start() }
+        cont.invokeOnCancellation {
+            // Stop the watchdog right away and close every pipe so the reader
+            // thread below can never stay blocked on a dead child.
+            watchdog.interrupt()
+            runCatching { process.destroyForcibly() }
+            closeProcessStreams(process)
+        }
+        Thread {
+            try {
+                val output = readStreamLimited(process.inputStream, "output")
+                val code = process.waitFor()
+                val prefix = if (timedOut.get()) "[timeout]" else "[exit=$code]"
+                if (cont.isActive) cont.resume("$prefix ${output.trim()}")
+            } catch (e: Exception) {
+                if (cont.isActive) cont.resume("[error] ${e.message ?: e}")
+            } finally {
+                watchdog.interrupt()
+                closeProcessStreams(process)
+            }
+        }.apply { isDaemon = true; start() }
+    }
+
+    /** Closes all three stdio pipes quietly; safe to call from any thread and
+     *  more than once. Unblocks reader/drain threads stuck on a killed child. */
+    internal fun closeProcessStreams(process: Process) {
+        runCatching { process.inputStream.close() }
+        runCatching { process.errorStream.close() }
+        runCatching { process.outputStream.close() }
     }
 
     /**
@@ -861,7 +886,12 @@ private object Shell {
             Log.e("bDSU", "Shell copy failed", e)
             false
         } finally {
+            // Close the pipes before joining: an interrupt alone cannot wake a
+            // drain thread that is blocked in read(). The join is bounded so a
+            // wedged child can never stall the install coroutine.
+            closeProcessStreams(process)
             drain.interrupt()
+            runCatching { drain.join(1000L) }
         }
     }
 
@@ -880,13 +910,19 @@ private object Shell {
                 process.waitFor(2, java.util.concurrent.TimeUnit.MINUTES)
             }.getOrDefault(false)
             if (!finished) runCatching { process.destroyForcibly() }
-            drain.interrupt()
+            stopDrain()
             return finished && runCatching { process.exitValue() == 0 }.getOrDefault(false)
         }
 
         fun abort() {
             runCatching { process.destroyForcibly() }
+            stopDrain()
+        }
+
+        private fun stopDrain() {
+            Shell.closeProcessStreams(process)
             drain.interrupt()
+            runCatching { drain.join(1000L) }
         }
     }
 
@@ -1106,7 +1142,7 @@ private object BdsuNotifier {
             )
             val builder = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("bDSU update available")
+                .setContentTitle("New update available!")
                 .setContentText("Version $version is on GitHub — tap to open the release page.")
                 .setStyle(NotificationCompat.BigTextStyle().bigText("Version $version is on GitHub — tap to open the release page."))
                 .setOngoing(false)
@@ -1229,19 +1265,27 @@ class BdsuWorkService : Service() {
     }
 
     private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
-        runCatching {
-            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bDSU:dsu-work").apply {
-                setReferenceCounted(false)
-                acquire(2L * 60L * 60L * 1000L)
+        synchronized(this) {
+            // Never overwrite a lock that is still held (onStartCommand can run
+            // again for the same service instance). A stale reference whose 2 h
+            // safety timeout already expired is simply dropped and replaced.
+            if (wakeLock?.isHeld == true) return
+            wakeLock = null
+            runCatching {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bDSU:dsu-work").apply {
+                    setReferenceCounted(false)
+                    acquire(2L * 60L * 60L * 1000L)
+                }
             }
         }
     }
 
     override fun onDestroy() {
-        runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
-        wakeLock = null
+        synchronized(this) {
+            runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
+            wakeLock = null
+        }
         super.onDestroy()
     }
 
@@ -1386,14 +1430,13 @@ class MainActivity : ComponentActivity() {
         Shizuku.addRequestPermissionResultListener(permissionListener)
         Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
         Shizuku.addBinderDeadListener(binderDeadListener)
-        // Notification channel is created up front (Android 13+ still needs the
-        // runtime grant) and any progress notification left behind by a killed
-        // process is removed before a new operation starts.
+        // Notification channel is created up front. The Android 13+ runtime
+        // notification permission is not requested at launch: it is asked for
+        // contextually right before the first download or install, so the prompt
+        // has a visible reason. Any progress notification left behind by a
+        // killed process is removed before a new operation starts.
         BdsuNotifier.ensureChannel(this)
         BdsuNotifier.reset(this)
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 200)
-        }
         setContent {
             val prefs = getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
             var useDynamicColor by remember { mutableStateOf(prefs.getBoolean("dynamic_color", true)) }
@@ -1705,6 +1748,31 @@ private fun ThemeChip(label: String, value: ThemeStyle, current: ThemeStyle, onS
     }
 }
 
+/** One icon-led status line used by the device cards. The icon mirrors the
+ *  state (lock, warning, info, check) and is decorative for TalkBack: the text
+ *  right next to it already carries the same meaning, so no duplicate
+ *  contentDescription is needed. */
+@Composable
+private fun DeviceInfoRow(
+    @DrawableRes iconRes: Int,
+    tint: Color,
+    text: String,
+    fontWeight: FontWeight = FontWeight.Normal,
+    fontSize: TextUnit = 12.sp,
+    lineHeight: TextUnit = 16.sp,
+    iconSize: Dp = 16.dp
+) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.padding(top = 1.dp).size(iconSize)
+        )
+        Text(text, color = tint, fontSize = fontSize, lineHeight = lineHeight, fontWeight = fontWeight)
+    }
+}
+
 @Composable
 private fun GsiRunningCard(installedName: String?, onReboot: () -> Unit) {
     Card(
@@ -1830,7 +1898,6 @@ private fun DownloadScreen(
     // reason does not disappear when activeId is cleared.
     var downloadStarted by remember { mutableStateOf(restoredDownloadId != null) }
     var status by remember { mutableStateOf("Choose a ROM to start") }
-    var debugDetails by remember { mutableStateOf("") }
     var retryCount by remember { mutableStateOf(0) }
     var retryTarget by remember { mutableStateOf(selected) }
 
@@ -1900,16 +1967,14 @@ private fun DownloadScreen(
         if (engineState.phase.isNotBlank()) installPhase = engineState.phase
         if (engineState.finished) {
             status = engineState.result
-            debugDetails = "Debug result: ${engineState.result}"
         }
     }
     // Declared before the release check below so the LaunchedEffect can publish
     // its result into the Settings row.
     var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
-    // Quiet release check: one request per 12 h, one silent notification per
-    // version, and a small row in Settings. Never a blocking dialog.
-    LaunchedEffect(Unit) {
-        val info = checkForUpdate(context)
+    var updateChecking by remember { mutableStateOf(false) }
+    var updateCheckNote by remember { mutableStateOf<String?>(null) }
+    fun publishUpdateInfo(info: UpdateInfo?) {
         updateInfo = info
         if (info != null) {
             val notified = prefs.getString(PREF_UPDATE_NOTIFIED, null)
@@ -1918,6 +1983,11 @@ private fun DownloadScreen(
                 prefs.edit().putString(PREF_UPDATE_NOTIFIED, info.version).apply()
             }
         }
+    }
+    // Quiet release check: one request per 12 h, one silent notification per
+    // version, and a small row in Settings. Never a blocking dialog.
+    LaunchedEffect(Unit) {
+        publishUpdateInfo(checkForUpdate(context))
     }
     val removableDownloadDir = remember { context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS).filterNotNull().firstOrNull { Environment.isExternalStorageRemovable(it) } }
     val sdCardAvailable = removableDownloadDir != null
@@ -1967,10 +2037,41 @@ private fun DownloadScreen(
     var easterEggVisible by remember { mutableStateOf(false) }
     val manager = remember { context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager }
 
+    // Android 13+ notification permission is asked contextually right before the
+    // first download or install, never on app launch. The action runs regardless
+    // of the answer, and the prompt is shown at most once per session.
+    var notificationPermissionAsked by remember { mutableStateOf(false) }
+    var pendingPermissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        val action = pendingPermissionAction
+        pendingPermissionAction = null
+        action?.invoke()
+    }
+    fun needsNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !notificationPermissionAsked
+    fun requestNotificationPermission(action: () -> Unit) {
+        notificationPermissionAsked = true
+        pendingPermissionAction = action
+        try {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } catch (_: Exception) {
+            pendingPermissionAction = null
+            action()
+        }
+    }
+
     fun downloadRom(rom: RomOption) {
         if (activeId != null || enqueueing || installing) return
         if (!isAllowedRomUrl(rom.url)) {
             status = "Blocked unsafe ROM URL. Only verified GitHub release links are allowed"
+            return
+        }
+        if (needsNotificationPermission()) {
+            requestNotificationPermission { downloadRom(rom) }
             return
         }
         enqueueing = true
@@ -2080,6 +2181,7 @@ private fun DownloadScreen(
                 percent = 0; doneBytes = 0L; totalBytes = 0L; speed = 0L; downloadStalled = false
                 status = "Download timed out after 4 hours; partial file removed"
                 BdsuNotifier.finished(context, status, false, title = "bDSU • Download timed out")
+                downloadStarted = false
                 activeId = null
                 break
             }
@@ -2091,12 +2193,12 @@ private fun DownloadScreen(
                 percent = 0; doneBytes = 0L; totalBytes = 0L; speed = 0L; downloadStalled = false
                 if (cancelRequested) {
                     status = "Download cancelled by user"
-                    debugDetails = "Debug: download cancelled from notification"
                     BdsuNotifier.finished(context, "Download cancelled", false, title = "bDSU • Cancelled")
                 } else {
                     status = "Download no longer exists; please start it again"
                     BdsuNotifier.reset(context)
                 }
+                downloadStarted = false
                 activeId = null
                 break
             }
@@ -2145,6 +2247,7 @@ private fun DownloadScreen(
                         forgetActiveDownload()
                         percent = 0; doneBytes = 0L; totalBytes = 0L; speed = 0L; downloadStalled = false
                         BdsuNotifier.finished(context, status, false, title = "bDSU • Download failed")
+                        downloadStarted = false
                         activeId = null
                         break
                     }
@@ -2154,6 +2257,7 @@ private fun DownloadScreen(
                         forgetActiveDownload()
                         percent = 0; doneBytes = 0L; totalBytes = 0L; speed = 0L; downloadStalled = false
                         BdsuNotifier.finished(context, status, false, title = "bDSU • Download failed")
+                        downloadStarted = false
                         activeId = null
                         break
                     }
@@ -2169,6 +2273,7 @@ private fun DownloadScreen(
                             forgetActiveDownload()
                             percent = 0; doneBytes = 0L; totalBytes = 0L; speed = 0L; downloadStalled = false
                             BdsuNotifier.finished(context, status, false, title = "bDSU • Download failed")
+                            downloadStarted = false
                             activeId = null
                             break
                         }
@@ -2252,6 +2357,7 @@ private fun DownloadScreen(
                     if (tree != null) {
                         withContext(Dispatchers.IO) { cleanupPartialExports(context, tree) }
                     }
+                    downloadStarted = false
                     activeId = null
                     retryCount = 0
                     retryTarget = null
@@ -2288,6 +2394,7 @@ private fun DownloadScreen(
                         forgetActiveDownload()
                         percent = 0; doneBytes = 0L; totalBytes = 0L; speed = 0L; downloadStalled = false
                         BdsuNotifier.finished(context, status, false, title = "bDSU • Download failed")
+                        downloadStarted = false
                         activeId = null; retryCount = 0; retryTarget = null
                         break
                     }
@@ -2314,6 +2421,7 @@ private fun DownloadScreen(
             Log.e("bDSU", "Download monitor stopped unexpectedly", e)
             status = "Download monitor stopped: ${e.message ?: e::class.java.simpleName}"
             BdsuNotifier.finished(context, status, false, title = "bDSU • Download monitor stopped")
+            downloadStarted = false
             activeId = null
         }
     }
@@ -2370,33 +2478,107 @@ private fun DownloadScreen(
     }
 
     if (showSettingsDialog) AlertDialog(onDismissRequest = { showSettingsDialog = false }, title = { Text("Settings", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) }, text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth()
-            .clickable {
-                // Hidden easter egg: four taps on the About/version row in a row.
-                val now = SystemClock.elapsedRealtime()
-                if (now - lastAboutTapAt > 1500L) aboutTapCount = 0
-                lastAboutTapAt = now
-                aboutTapCount++
-                if (aboutTapCount >= 4) {
-                    aboutTapCount = 0
-                    showSettingsDialog = false
-                    easterEggVisible = true
-                }
+        val onVersionClick = {
+            // Hidden easter egg: four taps on the About/version row in a row.
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastAboutTapAt > 1500L) aboutTapCount = 0
+            lastAboutTapAt = now
+            aboutTapCount++
+            if (aboutTapCount >= 4) {
+                aboutTapCount = 0
+                showSettingsDialog = false
+                easterEggVisible = true
+            }
+        }
+        Row(
+            if (updateInfo != null) {
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .clickable { onVersionClick() }
+                    .semantics { role = Role.Button }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onVersionClick() }
+                    .semantics { role = Role.Button }
             },
-            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column(Modifier.weight(1f)) {
-                Text("bDSU version", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "bDSU version",
+                        color = if (updateInfo != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                    if (updateInfo != null) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                "Update available",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+                val infoText = updateInfo?.let { "Version ${it.version} (current ${appVersionName(context)})" }
+                    ?: "Up to date • ${appVersionName(context)}"
                 Text(
-                    if (updateInfo != null) "Update available • ${updateInfo!!.version} (current ${appVersionName(context)})"
-                    else "Up to date • ${appVersionName(context)}",
-                    color = if (updateInfo != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    infoText,
+                    color = if (updateInfo != null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )
             }
             if (updateInfo != null) {
-                TextButton(onClick = { openUrl(context, updateInfo!!.url) }) {
-                    Text("Open", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                val info = updateInfo ?: return@Column
+                Button(
+                    onClick = { openUrl(context, info.url) },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Open", fontSize = 12.sp)
                 }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Check for updates", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    updateCheckNote ?: "Ask GitHub for the latest bDSU release",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
+            }
+            TextButton(
+                onClick = {
+                    if (!updateChecking) {
+                        updateChecking = true
+                        updateCheckNote = "Checking GitHub…"
+                        settingsScope.launch {
+                            val info = checkForUpdate(context, force = true)
+                            publishUpdateInfo(info)
+                            updateCheckNote = if (info != null) "Update ${info.version} available" else "Up to date • ${appVersionName(context)}"
+                            updateChecking = false
+                        }
+                    }
+                },
+                enabled = !updateChecking
+            ) {
+                Text(
+                    if (updateChecking) "Checking…" else "Check",
+                    color = if (updateChecking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp
+                )
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2605,11 +2787,17 @@ private fun DownloadScreen(
     // one try/finally means a thrown exception can never leave the UI stuck in
     // "Preparing DSU..." and every result is mirrored to a notification.
     fun startInstall(readyOverride: Boolean = false) {
+        if (installing) return
+        // Ask for notification permission once, right before the first install,
+        // so progress notifications can be shown in the background.
+        if (needsNotificationPermission()) {
+            requestNotificationPermission { startInstall(readyOverride) }
+            return
+        }
         val romForInstall = selected
         val local = localUri
         val downloadId = finishedId
         when {
-            installing -> Unit
             // Root may be available but not probed yet. Probe once off the UI
             // thread and continue the same tap, otherwise a root-only device is
             // blocked by the Shizuku gate before `su` is ever tried.
@@ -2653,7 +2841,6 @@ private fun DownloadScreen(
                 installProgress = -1
                 installPhase = "Starting"
                 status = "Preparing DSU installer…"
-                debugDetails = "Debug: DSU preparation started"
                 BdsuNotifier.progress(context, "Preparing DSU installer…", -1, force = true, title = "bDSU • Preparing DSU")
                 // The pipeline runs in BdsuEngine (process-wide scope) and a
                 // foreground service keeps the process alive, so backgrounding
@@ -2706,7 +2893,27 @@ private fun DownloadScreen(
             modifier = Modifier.padding(start = 12.dp).size(30.dp)
         )
     }, title = { Text("bdsu(adb-dsu)", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 22.sp) }, actions = {
-        IconButton(onClick = { refreshStaged(); showSettingsDialog = true }) { Icon(Icons.Filled.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurface) }
+        IconButton(onClick = { refreshStaged(); showSettingsDialog = true }) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = if (updateInfo != null) "Settings — update available" else "Settings",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+                if (updateInfo != null) {
+                    // Small accent dot: the gear shows at a glance that the
+                    // first Settings row has an update waiting.
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 3.dp, y = (-3).dp)
+                            .size(9.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+            }
+        }
         IconButton(onClick = { showLicenseDialog = true }) { Icon(Icons.Filled.Info, "License and disclaimer", tint = MaterialTheme.colorScheme.onSurface) }
     }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)) }, containerColor = MaterialTheme.colorScheme.background) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2715,7 +2922,17 @@ private fun DownloadScreen(
             }
             item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text(if (rootActive) "Root connection" else "Root or Shizuku connection", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                Text(shizukuStatusText.ifBlank { if (shizukuReady) "Connected and permission granted" else "Not connected" }, color = if (shizukuReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                val connectionText = shizukuStatusText.ifBlank { if (shizukuReady) "Connected and permission granted" else "Not connected" }
+                val connectionTint = if (shizukuReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Icon(
+                        painter = painterResource(if (shizukuReady) R.drawable.ic_check_circle_24 else R.drawable.ic_warning_24),
+                        contentDescription = null,
+                        tint = connectionTint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(connectionText, color = connectionTint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
                 if (rootActive) {
                     Text("Installs run through the su shell. Shizuku is not needed.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
                 } else {
@@ -2750,11 +2967,39 @@ private fun DownloadScreen(
                     Text(if (downloadTreeName == null) "Choose download folder" else "Change download folder")
                 }
             } } }
-            item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp)) { Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Debug device", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                Text("${profile.model} • Android API ${profile.android} • ${profile.abi}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Text("Bootloader: ${profile.bootloaderLabel}" + if (profile.flashLocked != null) " • flash.locked=${if (profile.flashLocked == true) 1 else 0}" else "", color = if (profile.flashLocked == false || profile.verifiedBootState == "orange" || profile.verifiedBootState == "yellow") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                Text(if (profile.dsuLoaded) "Currently running a GSI (DSU) image" else "Currently running the stock OS (DSU not loaded)", color = if (profile.dsuLoaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                val bootloaderBroken = profile.verifiedBootState == "red" || profile.bootloaderLabel.startsWith("Broken")
+                val bootloaderUnlocked = !bootloaderBroken &&
+                    (profile.flashLocked == false || profile.verifiedBootState == "orange" || profile.verifiedBootState == "yellow")
+                val bootloaderLocked = !bootloaderBroken && !bootloaderUnlocked && profile.bootloaderLabel == "Locked"
+                val bootloaderTint = when {
+                    bootloaderBroken || bootloaderUnlocked -> MaterialTheme.colorScheme.error
+                    bootloaderLocked -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val bootloaderIcon = when {
+                    bootloaderBroken -> R.drawable.ic_warning_24
+                    bootloaderUnlocked -> R.drawable.ic_lock_open_24
+                    bootloaderLocked -> R.drawable.ic_lock_24
+                    else -> R.drawable.ic_info_24
+                }
+                DeviceInfoRow(
+                    iconRes = R.drawable.ic_info_24,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "${profile.model} • Android API ${profile.android} • ${profile.abi}"
+                )
+                DeviceInfoRow(
+                    iconRes = bootloaderIcon,
+                    tint = bootloaderTint,
+                    text = "Bootloader: ${profile.bootloaderLabel}" + if (profile.flashLocked != null) " • flash.locked=${if (profile.flashLocked == true) 1 else 0}" else "",
+                    fontWeight = FontWeight.SemiBold
+                )
+                DeviceInfoRow(
+                    iconRes = R.drawable.ic_android,
+                    tint = if (profile.dsuLoaded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = if (profile.dsuLoaded) "Currently running a GSI (DSU) image" else "Currently running the stock OS (DSU not loaded)"
+                )
             } } }
             item {
                 Text(
@@ -3017,25 +3262,22 @@ private fun DownloadScreen(
                         forgetActiveDownload()
                         activeId = null; percent = 0; doneBytes = 0; totalBytes = 0; speed = 0; downloadStalled = false
                         status = "Download cancelled and partial file removed"
-                        debugDetails = "Debug: DownloadManager request cancelled"
                     }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text("Cancel download", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
                     if ((finishedId != null || localUri != null) && activeId == null && !installing) Button(onClick = { startInstall() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)) { Text("Install into DSU") }
                     if (installing) Button(onClick = {
                         BdsuCancellation.cancelInstall()
                         status = "Cancelling installation…"
                         installPhase = "Cancelling"
-                        debugDetails = "Debug: cancellation requested"
                     }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                         Text("Cancel installation", color = MaterialTheme.colorScheme.onError, fontWeight = FontWeight.Bold)
                     }
                 } }
             }
-            item { Text("This debug section only shows the steps that run while the DSU is being prepared — your device logs or the DSU boot sequence cannot be captured because Android keeps them in a separate low-level process.", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .75f), fontSize = 11.sp) }
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(13.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Debug & Diagnostics", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Device Information", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                             TextButton(onClick = { showDebug = !showDebug }) { Text(if (showDebug) "Hide" else "Show", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp) }
                         }
                         if (showDebug) {
@@ -3067,22 +3309,89 @@ private fun DownloadScreen(
                                 appendLine("Active ID: ${activeId ?: "none"}")
                                 appendLine("Finished: ${finishedFile?.let { File(it).name } ?: "none"}")
                                 appendLine("Local ROM: ${localName ?: "none"}")
-                                appendLine("--- Potential Issues ---")
-                                if (!profile.treble) appendLine("[WARN] Device may not support Treble GSI")
-                                if (!profile.ab) appendLine("[WARN] Device may not have A/B partitions")
-                                if (profile.freeGb < 5f) appendLine("[WARN] Low internal storage (${String.format(Locale.US, "%.1f", profile.freeGb)} GB)")
-                                if (!Shell.ready()) appendLine("[WARN] No active root shell and Shizuku not ready - DSU install will fail")
-                                if (usedMem > maxMem * 0.8) appendLine("[WARN] High memory usage - may cause OOM")
-                                if (Build.VERSION.SDK_INT < 30) appendLine("[WARN] Android < 11 may have limited DSU support")
-                                val issues = listOf(
-                                    "Shell.run may timeout on slow commands",
-                                    "XZ decompression requires sufficient RAM",
-                                    "DownloadManager may fail on metered networks",
-                                    "SD card staging may fail on some devices"
-                                )
-                                issues.forEach { appendLine("[INFO] $it") }
                             }
                             Text(debugInfo, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, lineHeight = 14.sp)
+                            // Status lines use the same icon + colour language as the
+                            // rest of the app. Only real problems get the error colour,
+                            // neutral notes stay quiet with an info glyph.
+                            val smallRowFont = 11.sp
+                            val smallRowLine = 15.sp
+                            val shellReady = Shell.ready()
+                            if (shellReady) {
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_check_circle_24,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    text = if (Shell.isRootActive()) "Root shell active — DSU install ready" else "Shizuku ready — DSU install ready",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = smallRowFont,
+                                    lineHeight = smallRowLine,
+                                    iconSize = 15.dp
+                                )
+                            } else {
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_warning_24,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    text = "No active root shell and Shizuku not ready — DSU install will fail",
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = smallRowFont,
+                                    lineHeight = smallRowLine,
+                                    iconSize = 15.dp
+                                )
+                            }
+                            if (!profile.treble) {
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_warning_24,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    text = "Device may not support Treble GSI",
+                                    fontSize = smallRowFont, lineHeight = smallRowLine, iconSize = 15.dp
+                                )
+                            }
+                            if (!profile.ab) {
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_warning_24,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    text = "Device may not have A/B partitions",
+                                    fontSize = smallRowFont, lineHeight = smallRowLine, iconSize = 15.dp
+                                )
+                            }
+                            if (profile.freeGb < 5f) {
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_warning_24,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    text = "Low internal storage (${String.format(Locale.US, "%.1f", profile.freeGb)} GB)",
+                                    fontSize = smallRowFont, lineHeight = smallRowLine, iconSize = 15.dp
+                                )
+                            }
+                            if (usedMem > maxMem * 0.8) {
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_warning_24,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    text = "High memory usage — may cause OOM",
+                                    fontSize = smallRowFont, lineHeight = smallRowLine, iconSize = 15.dp
+                                )
+                            }
+                            if (Build.VERSION.SDK_INT < 30) {
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_warning_24,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    text = "Android < 11 may have limited DSU support",
+                                    fontSize = smallRowFont, lineHeight = smallRowLine, iconSize = 15.dp
+                                )
+                            }
+                            val infoNotes = listOf(
+                                "Shell.run may timeout on slow commands",
+                                "XZ decompression requires sufficient RAM",
+                                "DownloadManager may fail on metered networks",
+                                "SD card staging may fail on some devices"
+                            )
+                            infoNotes.forEach { note ->
+                                DeviceInfoRow(
+                                    iconRes = R.drawable.ic_info_24,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = note,
+                                    fontSize = smallRowFont, lineHeight = smallRowLine, iconSize = 15.dp
+                                )
+                            }
                         }
                     }
                 }
@@ -4669,7 +4978,7 @@ private fun isNewerVersion(latest: String, current: String): Boolean =
  * 304 or a cached version costs no rate limit and produces no UI noise. The
  * function never throws and always falls back to the cached result.
  */
-private suspend fun checkForUpdate(context: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+private suspend fun checkForUpdate(context: Context, force: Boolean = false): UpdateInfo? = withContext(Dispatchers.IO) {
     val prefs = context.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
     val now = System.currentTimeMillis()
     val lastCheck = prefs.getLong(PREF_UPDATE_CHECKED_AT, 0L)
@@ -4679,7 +4988,7 @@ private suspend fun checkForUpdate(context: Context): UpdateInfo? = withContext(
         ?.takeIf { isNewerVersion(it, current) }
         ?.let { UpdateInfo(it, "https://github.com/ayzlol/bdsu-adb-dsu/releases/latest") }
 
-    if (now - lastCheck < UPDATE_CHECK_INTERVAL_MS) return@withContext cached()
+    if (!force && now - lastCheck < UPDATE_CHECK_INTERVAL_MS) return@withContext cached()
 
     val connection = try {
         (java.net.URL(UPDATE_API_URL).openConnection() as java.net.HttpURLConnection).apply {

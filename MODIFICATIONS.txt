@@ -1,7 +1,7 @@
 ================================================================================
  bDSU (adb-dsu) — MODIFICATION NOTICE
- Version 1.6.2 (versionCode 126)
- Modification date: 2026-12-10
+ Version 1.7.2 (versionCode 127)
+ Modification date: 2026-12-28
 ================================================================================
 
 bDSU - Android DSU sideloader
@@ -28,6 +28,127 @@ PARTICULAR PURPOSE. See the GNU General Public License for more details.
 The changes below were prepared by the bDSU maintenance work. They are
 released under the same GPL-3.0-or-later terms as the rest of the project.
 No warranty is added or removed by this notice.
+
+--------------------------------------------------------------------------------
+ SUMMARY OF THE 1.7.2 CHANGE SET
+--------------------------------------------------------------------------------
+
+1.7.2 — polish release (theme status icons, update check, reliability, smaller APK)
+   * Theme-matched status icons. Five 24dp Material Icons vectors were added
+     (ic_lock_24, ic_lock_open_24, ic_info_24, ic_warning_24,
+     ic_check_circle_24; fill #FFFFFFFF, tinted at runtime with
+     MaterialTheme.colorScheme), joining the existing ic_android.
+     - "Debug device" card now shows icon rows: model (info), bootloader
+       (lock / lock-open / warning depending on state, primary or error tint)
+       and GSI status (android).
+     - Root/Shizuku connection card shows check-circle (connected) or warning
+       (not connected) with the matching primary/error tint.
+     - "Debug & Diagnostics" was renamed to "Device Information" and its
+       [WARN] / [INFO] text prefixes were replaced with icon rows (check-circle
+       when the shell is ready, warning + error tint for potential issues,
+       info + onSurfaceVariant for notes). The old debug-only explanatory
+       note above the card was removed.
+   * Update check and Settings polish. The Settings version row gets a
+     primaryContainer highlight and an "Update available" pill when a release
+     is waiting, and its Open action is now a filled Button; the row carries
+     Role.Button semantics. The Settings gear shows a small primary dot and
+     announces "Settings — update available". Settings gained a manual
+     "Check for updates" row (Check button, "Checking GitHub…" /
+     "Update X available" / "Up to date • 1.7.2") that calls
+     checkForUpdate(context, force = true) and shares publishUpdateInfo()
+     with the 12-hour quiet check and the one-notification-per-version rule.
+     The update notification title changed from "bDSU update available" to
+     "New update available!".
+   * Shell reliability. Shell.run() cancellation and timeout now interrupt the
+     watchdog, destroy the child and close all stdio pipes (new
+     closeProcessStreams helper); copyToFile() closes the pipes and joins the
+     drain thread with a 1-second cap in finally; Shell.Sink.finish() and
+     abort() use stopDrain() to do the same. BdsuWorkService.acquireWakeLock()
+     and onDestroy() are synchronized, never overwrite a held lock and drop
+     stale references.
+   * Download card fixes. downloadStarted is reset on timeout, cancellation,
+     missing download, failed download, verification failure, cleanup failure
+     and unexpected monitor errors, so the progress card no longer stays
+     stuck. The dead debugDetails state and every assignment were removed.
+   * Notifications. POST_NOTIFICATIONS was already declared; it is no longer
+     requested unconditionally in MainActivity.onCreate(). Android 13+ now asks
+     once, contextually, right before the first download or install, and the
+     action runs regardless of the answer.
+   * Accessibility. Status icons are decorative (contentDescription = null)
+     because the adjacent text already states the meaning; the version row
+     role is described above.
+   * APK size. android.enableR8.fullMode=true in gradle.properties; the broad
+     `-keep class org.tukaani.xz.** { *; }` rule was removed from
+     proguard-rules.pro (-dontwarn org.tukaani.** kept); easter_egg.png was
+     converted to easter_egg.webp (76,887 -> 11,386 bytes);
+     resourceConfigurations += "en"; kotlin-tooling-metadata.json excluded via
+     packaging.resources.excludes. Signed APK: 1,922,563 bytes vs 2,109,069
+     bytes for the GitHub v1.6.2 release APK (186,506 bytes / about 8.8%
+     smaller). Version: versionCode 126 -> 127, versionName "1.6.2" -> "1.7.2".
+
+Files changed in 1.7.2 (relative to GitHub v1.6.2):
+  app/src/main/java/com/bdsu/app/MainActivity.kt
+      Theme status icons and DeviceInfoRow helper; Debug device, Device
+      Information and Root/Shizuku cards; "Device Information" rename and
+      debug note removal; Shell stream closing (closeProcessStreams,
+      stopDrain), synchronized wake lock, downloadStarted resets, debugDetails
+      removal, contextual notification permission, Settings update check row,
+      version row badge and gear dot, "New update available!" title,
+      Role.Button semantics; 1.7.2 modified note added to the GPL header
+      (original copyright retained).
+  app/src/main/res/drawable/ic_lock_24.xml,
+  app/src/main/res/drawable/ic_lock_open_24.xml,
+  app/src/main/res/drawable/ic_info_24.xml,
+  app/src/main/res/drawable/ic_warning_24.xml,
+  app/src/main/res/drawable/ic_check_circle_24.xml
+      New Material Icons vectors (Apache-2.0).
+  app/src/main/res/drawable/easter_egg.png -> easter_egg.webp
+      Converted to WebP; the PNG was removed.
+  gradle.properties
+      android.enableR8.fullMode=true; removed the machine-specific
+      org.gradle.java.home override.
+  app/proguard-rules.pro
+      Removed the org.tukaani.xz keep rule; kept -dontwarn.
+  app/build.gradle.kts
+      versionCode 126 -> 127, versionName "1.6.2" -> "1.7.2"; added
+      resourceConfigurations += "en" and kotlin-tooling-metadata.json exclude.
+  README.md
+      Rewritten in English for 1.7.2 with the 1.7.2 screenshots, release notes
+      and the license / changed-files section.
+  RELEASE_NOTES.md
+      Rewritten for 1.7.2 with release notes, changed files, signing details
+      and upgrade note.
+  USER_GUIDE.md
+      Updated for the icon-led device cards, Device Information name, App
+      style / Check for updates settings and contextual notification prompt.
+  SOURCE_CODE_GUIDE.md
+      Updated for DeviceInfoRow, shell stream cleanup, wake-lock sync, themes,
+      update check and contextual notification permission.
+  BUILDING.md
+      Notes R8 full mode, English-only resources and XZ trimming.
+  release/README.md
+      Mentions the release APK, source archives and patch.
+  MODIFICATIONS.txt
+      This notice, extended for 1.7.2.
+  THIRD_PARTY_NOTICES.md
+      Added the Material Icons (Apache-2.0) notice.
+  fastlane/metadata/android/en-US/full_description.txt,
+  fastlane/metadata/android/en-US/changelogs/127.txt,
+  fastlane/metadata/android/en-US/images/phoneScreenshots/01-main-screen.png,
+  02-gsi-rom-catalog.png, 03-settings.png
+      Store listing updated to 31 builds, 1.7.2 changelog and new phone
+      screenshots (the 1.5.0 easter egg capture is kept).
+  website/index.html, website/assets/01-main-screen.jpg,
+  website/assets/02-gsi-rom-catalog.jpg, website/assets/03-settings.jpg,
+  website/DESIGN.md
+      Landing page refreshed for 1.7.2, 31 builds and the new screenshots.
+  screenshots/ana gorunum.png, screenshots/ayarlar.png,
+  screenshots/gsi katalog.png, screenshots/README.md
+      1.7.2 screenshots and updated gallery.
+
+No new permissions and no new third-party libraries were added in 1.7.2.
+The release APK is signed with a new release key; see RELEASE_NOTES.md for the
+certificate details and the uninstall-first upgrade note.
 
 --------------------------------------------------------------------------------
  SUMMARY OF THE 1.6.0-1.6.2 CHANGE SETS
@@ -735,9 +856,9 @@ No user-facing feature, ROM entry, icon or license file was removed.
 Repository: https://github.com/ayzlol/bdsu-adb-dsu
 
 The complete corresponding source for this modified version is the repository
-tree at tag v1.6.2, including this notice. The same tree is attached to the
-v1.6.2 GitHub release as bDSU-1.6.2-source.tar.gz and
-bDSU-1.6.2-source.zip, with a bDSU-1.6.2.patch diff against v1.6.1. GitHub also
+tree at tag v1.7.2, including this notice. The same tree is attached to the
+v1.7.2 GitHub release as bDSU-1.7.2-source.tar.gz and
+bDSU-1.7.2-source.zip, with a bDSU-1.7.2.patch diff against v1.6.2. GitHub also
 generates "Source code" archives for the tag. If you received a binary without
 the source, the GPL gives you the right to obtain the corresponding source from
 the distributor.

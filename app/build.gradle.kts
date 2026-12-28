@@ -31,8 +31,10 @@ android {
         applicationId = "com.ayzlol.bdsu"
         minSdk = 29
         targetSdk = 34
-        versionCode = 126
-        versionName = "1.6.2"
+        versionCode = 127
+        versionName = "1.7.2"
+        // The UI is English-only; drop translations bundled by AndroidX libraries.
+        resourceConfigurations += "en"
     }
     buildTypes {
         debug {
@@ -64,6 +66,7 @@ android {
                 "META-INF/LGPL2.1",
                 "DebugProbesKt.bin",
                 "kotlin/**",
+                "kotlin-tooling-metadata.json",
                 "META-INF/com/**"
             )
         }

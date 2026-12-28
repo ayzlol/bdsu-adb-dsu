@@ -30,7 +30,7 @@ Approve the root request in your manager the first time. If root is missing or d
 
 ## Review device information
 
-The device card can show the model, Android API level, primary ABI, bootloader information, DSU-loaded state, and storage-related information. Diagnostics may also report Treble and A/B indicators.
+The **Debug device** card shows the model, Android API level, primary ABI, bootloader information and whether a DSU image is loaded. Each row carries a theme-tinted icon: an info icon for the model, a lock, lock-open or warning icon for the bootloader, and the Android icon for the GSI/stock state. The collapsible **Device Information** card adds storage, backend and shell information, followed by potential issues and neutral notes as icon rows (check-circle, warning or info) instead of `[WARN]` / `[INFO]` text prefixes.
 
 These readings are informational. The app currently shows all catalog entries rather than filtering them by device, so compare the ROM's architecture and requirements with your device yourself. For example, an `arm64-ab` label alone does not establish that a specific phone is compatible. Consult the ROM publisher and device-specific community documentation before proceeding.
 
@@ -59,13 +59,17 @@ After selecting or completing a ROM, bDSU asks whether to allocate persistent DS
 
 Settings include:
 
+- **bDSU version / Check for updates:** the version row shows "Up to date • 1.7.2" or an update notice; a small dot on the Settings gear marks an available update. The **Check for updates** row asks GitHub on demand ("Checking GitHub…", then "Update X available" or "Up to date • 1.7.2") and bypasses the 12-hour background cache.
+- **Use root when available:** switches between the root shell and Shizuku (see *Optional root* above).
+- **Clear staged images:** removes bDSU's own staged `.img` files older than 6 hours and shows their count and size.
 - **Wi-Fi only download:** enabled by default; controls whether downloads may use metered networks.
-- **Use phone colors:** uses Android dynamic colors on Android 12 and newer when enabled; otherwise the app uses its blue theme.
-- **Large images:** bDSU always allows large GSI images. A 64 GB decompressed-size safety limit remains as a guard against corrupt or hostile streams; your device's DSU implementation may still refuse very large images.
+- **App style:** chooses the colour style — **Material You** (wallpaper colours on Android 12+, or the gray-white paper palette when phone colours are off or unavailable), **MIUIX** (HyperOS-style white, ink and HyperOS blue) or **Frosted** (translucent panels over a blurred wallpaper wash). Only colours change; the layout and menus stay the same.
+- **Use phone colors:** shown for Material You and Frosted; follows your wallpaper palette on Android 12+ when enabled, otherwise the neutral gray-white paper palette is used.
 - **Use SD card for DSU staging:** available when removable app-specific storage is detected. It is off by default. This is for temporary image staging, not for moving DSU userdata.
-- **System DSU Loader screens:** an optional system setting controlled through Shizuku on supported builds.
 
-The catalog currently contains 31 builds across 11 ROM families (AOSP, DerpFest, ArrowOS, crDroid, LineageOS, PixelOS, VoltageOS, Clover, Evolution X, Halcyon, YAAP), up to Android 17. It ships with the app and is also refreshed from the project site, so new builds appear without an APK update. Catalog entries use published SHA-256 digests, but a valid digest is not a compatibility guarantee.
+bDSU always allows large GSI images. A 64 GB decompressed-size safety limit remains as a guard against corrupt or hostile streams; your device's DSU implementation may still refuse very large images.
+
+The catalog currently contains 31 builds across 11 ROM families (AOSP, ArrowOS, Clover, crDroid, DerpFest, Evolution X, Halcyon, LineageOS, PixelOS, VoltageOS and YAAP), up to Android 17. It ships with the app and is also refreshed from the project site, so new builds appear without an APK update. Catalog entries use published SHA-256 digests, but a valid digest is not a compatibility guarantee.
 
 A device may expose removable storage to the app but not to the Shizuku shell process. If SD staging cannot be read or used, bDSU may retry from internal app-specific storage. Ensure internal storage has enough room for this fallback.
 
@@ -74,7 +78,7 @@ A device may expose removable storage to the app but not to the Shizuku shell pr
 1. Confirm the selected image is the intended build and that shell access is ready: root connected, or Shizuku connected with permission granted.
 2. Review the userdata choice and staging settings.
 3. Press **Install into DSU** once and keep the app and its shell access (root or Shizuku) available while the operation runs.
-4. Watch the progress panel for verification, decompression/copying, staging, and launch status. The same English phase messages are also shown in an ongoing **DSU operations** notification so you can leave the app while a large image is prepared; allow notifications on Android 13+ if you want to see them.
+4. Watch the progress panel for verification, decompression/copying, staging, and launch status. The same English phase messages are also shown in an ongoing **DSU operations** notification so you can leave the app while a large image is prepared. On Android 13+, bDSU asks for notification permission once, right before your first download or install; the action continues even if you decline, but allowing notifications lets you see the progress notification.
 5. When Android's DSU verification/installer screen appears, review its information and follow its instructions. bDSU does not silently reboot the phone.
 
 The app prepares the image in app-specific staging. Depending on image type and device support, it may use an optimized path, including converting an XZ image to gzip in one pass. The launch route then places the gzip payload in **public Download** and starts Android's DSU VerificationActivity through root or Shizuku. Public Download is required: `com.android.dynsystem` runs as uid 1000 (`system_app`), and sepolicy forbids that domain from reading `/data/local/tmp` (`shell_data_file`). After launch bDSU watches for a new read failure naming this payload and, if the system rejected it, retries once through the other backend (root ↔ Shizuku) with the same verified package. If that fails, the app may try a legacy launch using the staged image. Files needed by the system installer are not removed immediately after the confirmation screen is opened.
@@ -85,7 +89,7 @@ Do not delete staging files or force-stop bDSU while installation is preparing t
 
 You can cancel a download while it is active. The install-preparation action is not presented as safely cancellable once it has started; do not force-stop the app or interrupt Shizuku during that work.
 
-If something fails, note the exact status and stage shown in the app. Open **Debug & Diagnostics** for device, storage, and Shizuku information. Common areas to check include:
+If something fails, note the exact status and stage shown in the app. Open **Device Information** for device, storage, shell and Shizuku information. Common areas to check include:
 
 | Symptom | Checks |
 |---|---|
